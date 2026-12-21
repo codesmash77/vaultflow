@@ -25,6 +25,20 @@ describe('CSV round-trip & LWW offline sync merge', () => {
     expect(found?.note).toBe('Team, lunch');
   });
 
+  it('exports spreadsheet-leading text literally without modifying negative numeric amounts', () => {
+    const snapshot = createTestSnapshot();
+    const txn = snapshot.transactions.find(item => item.kind === 'Expense')!;
+    txn.merchant = '=Budget total';
+    txn.note = ' @Quarterly plan';
+    const account = snapshot.accounts.find(item => item.id === txn.account_id)!;
+    account.name = '+Checking';
+    const csv = exportTransactionsCsv(snapshot);
+    expect(csv).toContain("'=Budget total");
+    expect(csv).toContain("' @Quarterly plan");
+    expect(csv).toContain("'+Checking");
+    expect(csv).toContain(`,-${(txn.amount_cents / 100).toFixed(2)},`);
+  });
+
   it('applies newer server deltas via Last-Write-Wins without clobbering newer local edits', () => {
     const snapshot = createTestSnapshot();
     const targetTx = snapshot.transactions[0];

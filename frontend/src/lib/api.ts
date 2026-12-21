@@ -18,6 +18,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   try {
     const res = await fetch(url, {
       ...init,
+      cache: 'no-store',
       signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',

@@ -1,12 +1,5 @@
-import {
-  AreaChart,
-  BarList,
-  DonutChart,
-  ProgressBar,
-  SparkAreaChart,
-  Tracker,
-  type Color,
-} from '@tremor/react';
+import type { Color } from '@tremor/react';
+import { AreaChart, BarList, ChartBoundary, DonutChart, ProgressBar, SparkAreaChart, Tracker } from '@/components/charts/lazy-ledger-charts';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -91,6 +84,8 @@ export function OverviewView({
       };
     });
 
+  const hasCashflow = summary.daily_series.some(day => day.income_cents !== 0 || day.expense_cents !== 0);
+
   const budgetUsedPct =
     summary.total_budget_limit_cents > 0
       ? Math.min(Math.round((summary.total_expense_cents * 100) / summary.total_budget_limit_cents), 100)
@@ -150,13 +145,13 @@ export function OverviewView({
             </span>
           </div>
           <div className="mt-3 h-10">
-            <SparkAreaChart
+            {hasCashflow && <ChartBoundary height="h-10"><SparkAreaChart
               data={sparkData}
               categories={['Net']}
               index="day"
               colors={['emerald']}
               className="h-10 w-full"
-            />
+            /></ChartBoundary>}
           </div>
         </CardSpotlight>
 
@@ -203,7 +198,9 @@ export function OverviewView({
               <span>Envelope utilized</span>
               <span className="tabular-nums text-zinc-200">{budgetUsedPct}%</span>
             </div>
-            <ProgressBar value={budgetUsedPct} color={budgetUsedPct > 90 ? 'rose' : 'cyan'} />
+            {summary.total_budget_limit_cents > 0
+              ? <ChartBoundary height="h-2"><ProgressBar value={budgetUsedPct} color={budgetUsedPct > 90 ? 'rose' : 'cyan'} /></ChartBoundary>
+              : <div aria-hidden="true" className="h-2 rounded bg-white/10" />}
           </div>
         </CardSpotlight>
 
@@ -251,7 +248,7 @@ export function OverviewView({
             <CardDescription>Income vs Expense velocity across the active fiscal month</CardDescription>
           </CardHeader>
           <CardContent>
-            <AreaChart
+            {hasCashflow ? <ChartBoundary height="h-64"><AreaChart
               className="h-64"
               data={areaData}
               index="Day"
@@ -260,9 +257,12 @@ export function OverviewView({
               valueFormatter={(number) =>
                 `$${Intl.NumberFormat('en-US', { minimumFractionDigits: 0 }).format(number)}`
               }
-              showAnimation
               yAxisWidth={56}
-            />
+            /></ChartBoundary> : (
+              <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-white/10 p-4 text-xs text-zinc-400">
+                No cashflow recorded in this period yet.
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -278,7 +278,7 @@ export function OverviewView({
               </div>
             ) : (
               <>
-                <DonutChart
+                <ChartBoundary height="h-44"><DonutChart
                   className="h-44"
                   data={donutData}
                   category="spent"
@@ -287,11 +287,11 @@ export function OverviewView({
                   valueFormatter={(number) =>
                     `$${Intl.NumberFormat('en-US', { minimumFractionDigits: 2 }).format(number)}`
                   }
-                />
-                <BarList
+                /></ChartBoundary>
+                <ChartBoundary height="h-32"><BarList
                   data={barListData}
                   valueFormatter={(number: number) => `$${number.toFixed(0)}`}
-                />
+                /></ChartBoundary>
               </>
             )}
           </CardContent>
@@ -306,7 +306,7 @@ export function OverviewView({
             <CardDescription>Daily spend vs target envelope pace</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Tracker data={trackerData} className="mt-2" />
+            {hasCashflow ? <ChartBoundary height="h-6"><Tracker data={trackerData} className="mt-2" /></ChartBoundary> : null}
             <div className="flex items-center justify-between text-[11px] text-zinc-400">
               <span className="flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" /> On pace

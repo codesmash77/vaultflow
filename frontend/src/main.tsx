@@ -4,7 +4,8 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import './index.css';
 
-registerSW({ immediate: true });
+// Give the first render priority; the worker still precaches every static chart for offline use.
+registerSW({ immediate: false });
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

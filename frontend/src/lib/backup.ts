@@ -1,5 +1,7 @@
 import type { LedgerSnapshot } from '@/types/budget';
 
+export const MAX_BACKUP_INPUT_BYTES = 20 * 1024 * 1024;
+
 type Entry = Record<string, unknown>;
 const record = (value: unknown): value is Entry => typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === 'string';

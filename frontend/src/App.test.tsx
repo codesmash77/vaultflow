@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import App from '@/App';
 
@@ -27,6 +27,7 @@ describe('VaultFlow PWA App', () => {
     fireEvent.click(screen.getByRole('button', { name: /Add Transaction/i }));
 
     expect(await screen.findByText('Corner Market')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), { timeout: 4000 });
 
     const ledgerTab = await screen.findByRole('button', { name: /Ledger/i });
     fireEvent.click(ledgerTab);

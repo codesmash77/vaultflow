@@ -1,11 +1,18 @@
 import { parseMoneyToCents } from '@/lib/money';
 import type { LedgerSnapshot, Transaction, TransactionKind, TransactionStatus } from '@/types/budget';
 
+export const MAX_CSV_INPUT_BYTES = 2 * 1024 * 1024;
+
 function csvEscape(value: string): string {
   if (/[,"\n\r]/.test(value)) {
     return `"${value.replace(/"/g, '""')}"`;
   }
   return value;
+}
+
+// Preserve numeric export cells as numbers and keep untrusted text literal in spreadsheets.
+function spreadsheetText(value: string): string {
+  return csvEscape(/^[\t\r\n]|^[\s\uFEFF]*[=+\-@＝＋－＠]/u.test(value) ? "'" + value : value);
 }
 
 export function exportTransactionsCsv(snapshot: LedgerSnapshot): string {
@@ -24,16 +31,16 @@ export function exportTransactionsCsv(snapshot: LedgerSnapshot): string {
 
     lines.push(
       [
-        tx.id,
-        tx.occurred_on,
+        spreadsheetText(tx.id),
+        spreadsheetText(tx.occurred_on),
         tx.kind,
-        csvEscape(tx.merchant),
-        csvEscape(category),
-        csvEscape(account),
+        spreadsheetText(tx.merchant),
+        spreadsheetText(category),
+        spreadsheetText(account),
         amount,
-        snapshot.settings.default_currency,
+        spreadsheetText(snapshot.settings.default_currency),
         tx.status,
-        csvEscape(tx.note),
+        spreadsheetText(tx.note),
       ].join(',')
     );
   }

@@ -1,6 +1,6 @@
 import { ConfirmRecordAction, type RecordAction } from '@/components/ui/confirm-record-action';
 import React, { useState } from 'react';
-import { ProgressBar } from '@tremor/react';
+import { ProgressBar, ChartBoundary } from '@/components/charts/lazy-ledger-charts';
 import { CalendarClock, Pencil, Play, Plus, Target, Trash2 } from 'lucide-react';
 import { CardSpotlight } from '@/components/aceternity';
 import { Badge } from '@/components/ui/badge';
@@ -267,7 +267,7 @@ export function PlanningView({
                       Target: {formatCents(goal.target_cents, currency)}
                     </span>
                   </div>
-                  <ProgressBar value={pct} color="emerald" />
+                  <ChartBoundary height="h-2"><ProgressBar value={pct} color="emerald" /></ChartBoundary>
                 </div>
 
                 <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">

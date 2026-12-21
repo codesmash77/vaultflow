@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig({
   plugins: [
     react(),
     VitePWA({
@@ -35,20 +35,10 @@ export default defineConfig(({ mode }) => ({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        runtimeCaching: mode === "portfolio" ? [] : [
-          {
-            urlPattern: ({ url }) => url.pathname.startsWith('/api/v1/'),
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'vaultflow-api-cache',
-              networkTimeoutSeconds: 3,
-              expiration: {
-                maxEntries: 50,
-                maxAgeSeconds: 60 * 60 * 24,
-              },
-            },
-          },
-        ],
+        // Ledger and API responses never enter Cache Storage.
+        runtimeCaching: [],
+        navigateFallbackDenylist: [/^\/api(?:\/|$)/],
+        importScripts: ['/retire-private-cache.js'],
       },
     }),
   ],
@@ -66,4 +56,4 @@ export default defineConfig(({ mode }) => ({
       },
     },
   },
-}));
+});

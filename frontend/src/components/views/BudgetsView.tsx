@@ -1,6 +1,6 @@
 import { ConfirmRecordAction, type RecordAction } from '@/components/ui/confirm-record-action';
 import React, { useState } from 'react';
-import { BarChart } from '@tremor/react';
+import { BarChart, ChartBoundary } from '@/components/charts/lazy-ledger-charts';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { CardSpotlight } from '@/components/aceternity';
 import { Badge } from '@/components/ui/badge';
@@ -152,7 +152,7 @@ export function BudgetsView({
               </Button>
             </div>
           ) : (
-            <BarChart
+            <ChartBoundary height="h-64"><BarChart
               className="h-64"
               data={chartData}
               index="Category"
@@ -160,7 +160,7 @@ export function BudgetsView({
               colors={['cyan', 'zinc']}
               valueFormatter={(n) => `$${n.toFixed(0)}`}
               yAxisWidth={52}
-            />
+            /></ChartBoundary>
           )}
         </CardContent>
       </Card>

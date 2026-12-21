@@ -1,8 +1,8 @@
-import { assertLedgerBackup } from '@/lib/backup';
+import { assertLedgerBackup, MAX_BACKUP_INPUT_BYTES } from '@/lib/backup';
 import { ConfirmRecordAction, type RecordAction } from '@/components/ui/confirm-record-action';
 import { PORTFOLIO_MODE } from '@/lib/mode';
 import React, { useState } from 'react';
-import { BarList } from '@tremor/react';
+import { BarList, ChartBoundary } from '@/components/charts/lazy-ledger-charts';
 import {
   Download,
   Landmark,
@@ -171,6 +171,7 @@ export function AccountsView({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
+      if (file.size > MAX_BACKUP_INPUT_BYTES) throw new Error("Backups must be 20 MB or less. Your ledger was not changed.");
       const parsed: unknown = JSON.parse(await file.text());
       assertLedgerBackup(parsed);
       setRemove({
@@ -292,10 +293,10 @@ export function AccountsView({
             {barListData.length === 0 ? (
               <p className="text-xs text-zinc-500">Add an account to view asset distribution.</p>
             ) : (
-              <BarList
+              <ChartBoundary height="h-32"><BarList
                 data={barListData}
                 valueFormatter={(n: number) => `$${n.toLocaleString('en-US')}`}
-              />
+              /></ChartBoundary>
             )}
           </CardContent>
         </Card>

@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { importTransactionsCsv } from '@/lib/csv';
+import { importTransactionsCsv, MAX_CSV_INPUT_BYTES } from '@/lib/csv';
 import { formatCents } from '@/lib/money';
 import type { Account, Category, Transaction } from '@/types/budget';
 
@@ -34,6 +34,7 @@ export function CsvImportDialog({
   onCreateCategory,
 }: CsvImportDialogProps) {
   const [csvText, setCsvText] = useState('');
+  const [inputError, setInputError] = useState('');
 
   const activeAccount = accounts.find((a) => !a.deleted_at);
   const fallbackExpenseCategory = categories.find((c) => !c.deleted_at && c.kind === 'Expense');
@@ -51,7 +52,24 @@ export function CsvImportDialog({
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setCsvText(await file.text());
+    try {
+      if (file.size > MAX_CSV_INPUT_BYTES) {
+        rejectLargeCsv();
+        return;
+      }
+      setCsvText(await file.text());
+      setInputError('');
+    } catch {
+      setCsvText('');
+      setInputError('Could not read this CSV file.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const rejectLargeCsv = () => {
+    setCsvText('');
+    setInputError('CSV imports must be 2 MB or less.');
   };
 
   const handleConfirm = async () => {
@@ -125,10 +143,20 @@ export function CsvImportDialog({
           <textarea
             rows={6}
             value={csvText}
-            onChange={(e) => setCsvText(e.target.value)}
+            onChange={(e) => {
+              const text = e.target.value;
+              if (text.length > MAX_CSV_INPUT_BYTES || new TextEncoder().encode(text).length > MAX_CSV_INPUT_BYTES) {
+                rejectLargeCsv();
+              } else {
+                setCsvText(text);
+                setInputError('');
+              }
+            }}
             placeholder="uuid,2026-02-14,Expense,Blue Bottle,Dining,Checking,-14.50,USD,Cleared,Latte"
             className="w-full rounded-xl border border-white/15 bg-zinc-900/90 p-3 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
+
+          {inputError && <p role="alert" className="text-xs text-amber-300">{inputError}</p>}
 
           {preview && (
             <div className="space-y-2 rounded-xl border border-white/10 bg-zinc-900/60 p-3 text-xs">
