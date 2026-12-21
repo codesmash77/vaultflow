@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import { InstallLink } from '@/components/dashboard/InstallLink';
 import { LegalLink } from '@/components/dashboard/LegalLink';
 import './LedgerColophon.css';
@@ -35,7 +36,11 @@ function LedgerIllumination() {
   );
 }
 
-export function LedgerColophon({ localOnly }: { localOnly: boolean }) {
+export function LedgerColophon({ localOnly, onHelp, helpRef }: {
+  localOnly: boolean;
+  onHelp: () => void;
+  helpRef: Ref<HTMLButtonElement>;
+}) {
   return (
     <footer className="vf-colophon" aria-label="VaultFlow information">
       <div className="vf-colophon-story">
@@ -49,6 +54,7 @@ export function LedgerColophon({ localOnly }: { localOnly: boolean }) {
       <div className="vf-colophon-imprint">
         <p>© 2026 codesmash77</p>
         <nav aria-label="App information">
+          <button ref={helpRef} type="button" aria-haspopup="dialog" onClick={onHelp}>Help</button>
           <InstallLink />
           <LegalLink page="privacy" />
           <LegalLink page="terms" />

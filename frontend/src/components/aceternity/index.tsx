@@ -441,19 +441,22 @@ export function HoverBorderGradient({
   containerClassName,
   onClick,
   type = 'button',
+  disabled = false,
 }: {
   children: React.ReactNode;
   className?: string;
   containerClassName?: string;
   onClick?: () => void;
   type?: 'button' | 'submit';
+  disabled?: boolean;
 }) {
   return (
     <button
       type={type}
       onClick={onClick}
+      disabled={disabled}
       className={cn(
-        'group relative inline-flex overflow-hidden rounded-full p-[1px] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-offset-2 focus:ring-offset-zinc-950',
+        'group relative inline-flex overflow-hidden rounded-full p-[1px] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-offset-2 focus:ring-offset-zinc-950 disabled:opacity-50',
         containerClassName
       )}
     >

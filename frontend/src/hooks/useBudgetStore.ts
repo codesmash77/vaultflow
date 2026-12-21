@@ -51,6 +51,7 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
   );
   const [serverHealth, setServerHealth] = useState<ServerHealth | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const applySnapshot = useCallback((next: LedgerSnapshot) => {
     snapshotRef.current = next;
@@ -125,7 +126,10 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
           void flushSync();
         }
       } catch {
-        if (active) setHydrated(true);
+        if (active) {
+          setLoadFailed(true);
+          setHydrated(true);
+        }
       }
     })();
 
@@ -469,6 +473,7 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
     pendingCount,
     serverHealth,
     hydrated,
+    loadFailed,
     flushSync: () => flushSync(),
     upsertTransaction,
     batchImportTransactions,

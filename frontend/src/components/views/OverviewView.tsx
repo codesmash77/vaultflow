@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Color } from '@tremor/react';
 import { AreaChart, BarList, ChartBoundary, DonutChart, ProgressBar, SparkAreaChart, Tracker } from '@/components/charts/lazy-ledger-charts';
 import {
@@ -22,6 +23,7 @@ interface OverviewViewProps {
   onEditTransaction: (tx: Transaction) => void;
   onOpenCreateTx: () => void;
   onGoToAccounts: () => void;
+  guideHint?: ReactNode;
 }
 
 export function OverviewView({
@@ -30,6 +32,7 @@ export function OverviewView({
   onEditTransaction,
   onOpenCreateTx,
   onGoToAccounts,
+  guideHint,
 }: OverviewViewProps) {
   const currency = snapshot.settings.default_currency;
   const categoryMap = new Map(snapshot.categories.map((c) => [c.id, c]));
@@ -124,6 +127,7 @@ export function OverviewView({
               </Button>
             </div>
           </div>
+          {guideHint}
         </CardSpotlight>
       )}
 

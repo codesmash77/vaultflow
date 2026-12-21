@@ -44,6 +44,8 @@ it('isolates Overview and Budgets periods and never changes a new transaction’
   expect(screen.queryByRole('button', { name: 'Previous month' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Overview' }));
   expect(screen.getByRole('button', { name: 'Choose month and year; showing May 2041' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /^Log Transaction/ }));
+  const log = screen.getByRole('button', { name: /^Log Transaction/ });
+  await waitFor(() => expect(log).toBeEnabled());
+  fireEvent.click(log);
   expect(screen.getByLabelText('Date')).toHaveValue(todayLedgerDay());
 });

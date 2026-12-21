@@ -11,7 +11,7 @@ describe('VaultFlow PWA App', () => {
     render(<App />);
 
     expect(screen.getByText('VaultFlow')).toBeInTheDocument();
-    expect(screen.getByText('Welcome to your clean VaultFlow ledger')).toBeInTheDocument();
+    expect(await screen.findByText('Welcome to your clean VaultFlow ledger')).toBeInTheDocument();
     expect(screen.getByText('No transactions logged yet.')).toBeInTheDocument();
 
     // Open TransactionDialog on an empty slate -> inline account & category creation works

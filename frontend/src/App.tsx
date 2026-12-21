@@ -1,5 +1,6 @@
 import { readVaultPreferences, writeVaultPreferences, type VaultView } from '@/lib/preferences';
 import { LedgerColophon } from '@/components/dashboard/LedgerColophon';
+import { hasDismissedVaultGuide, markVaultGuideSeen, VaultGuideDialog, VaultGuideNudge } from '@/components/dashboard/VaultGuide';
 import { AppearanceMenu } from '@/components/aceternity/AppearanceMenu';
 import { MonthNavigator } from '@/components/dashboard/MonthNavigator';
 import { PORTFOLIO_MODE } from '@/lib/mode';
@@ -9,7 +10,7 @@ import './vault-theme.css';
 import { useVaultTheme } from '@/hooks/useVaultTheme';
 import { useAmbientMotion } from '@/hooks/useAmbientMotion';
 import { useWoodlandAudio } from '@/hooks/useWoodlandAudio';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   CloudOff,
   Landmark,
@@ -46,6 +47,8 @@ export function App() {
   const periodView = activeTab === 'overview' || activeTab === 'budgets' ? activeTab : null;
   const {
     snapshot,
+    hydrated,
+    loadFailed,
     monthlySummary,
     selectedYear,
     selectedMonth,
@@ -78,6 +81,24 @@ export function App() {
   const [txDialogOpen, setTxDialogOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [csvOpen, setCsvOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideSeen, setGuideSeen] = useState(hasDismissedVaultGuide);
+  const helpRef = useRef<HTMLButtonElement>(null);
+  const guideFromNudge = useRef(false);
+  const ledgerReady = hydrated && !loadFailed;
+
+  function dismissGuideHint() {
+    setGuideSeen(true);
+    markVaultGuideSeen();
+  }
+  function focusLogButton() {
+    document.querySelector<HTMLButtonElement>('.vf-main-header button:not([disabled])')?.focus({ preventScroll: true });
+  }
+  function openGuide(fromNudge = false) {
+    guideFromNudge.current = fromNudge;
+    dismissGuideHint();
+    setGuideOpen(true);
+  }
   const dockItems: DockItem[] = [
     {
       id: 'overview',
@@ -117,6 +138,7 @@ export function App() {
   ];
 
   const openCreateTx = () => {
+    if (!ledgerReady) return;
     setEditingTx(null);
     setTxDialogOpen(true);
   };
@@ -136,7 +158,7 @@ export function App() {
             <h1 className="vf-wordmark">VaultFlow</h1>
           </div>
           <div className="vf-primary-actions">
-            <HoverBorderGradient onClick={openCreateTx} containerClassName="min-h-11 shrink-0" className="vf-primary-log-label">
+            <HoverBorderGradient onClick={openCreateTx} disabled={!ledgerReady} containerClassName="min-h-11 shrink-0" className="vf-primary-log-label">
               <Plus className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
               <span className="vf-primary-log-full">Log Transaction</span>
               <span className="vf-primary-log-short">Log</span>
@@ -150,6 +172,7 @@ export function App() {
             {!PORTFOLIO_MODE && <button
               type="button"
               onClick={() => void flushSync()}
+              disabled={!ledgerReady}
               className="inline-flex items-center"
               title="Sync now"
             >
@@ -180,7 +203,10 @@ export function App() {
 
           </div>
         </div>}
-        <main>
+        <main aria-busy={!hydrated}>
+          {!hydrated && <div className="vf-boot-panel"><p role="status">Opening your ledger…</p></div>}
+          {loadFailed && <div className="vf-boot-panel"><p role="alert">VaultFlow couldn’t read your saved ledger. Refresh to try again. Nothing has been changed.</p></div>}
+          {ledgerReady && <>
           {activeTab === 'overview' && (
             <OverviewView
               snapshot={snapshot}
@@ -188,6 +214,10 @@ export function App() {
               onEditTransaction={openEditTx}
               onOpenCreateTx={openCreateTx}
               onGoToAccounts={() => setActiveTab('accounts')}
+              guideHint={!guideSeen && <VaultGuideNudge onOpen={() => openGuide(true)} onSkip={() => {
+                dismissGuideHint();
+                focusLogButton();
+              }} />}
             />
           )}
           {activeTab === 'ledger' && (
@@ -230,8 +260,13 @@ export function App() {
               onResetWorkspace={resetWorkspace}
             />
           )}
+          </>}
         </main>
-        <LedgerColophon localOnly={PORTFOLIO_MODE} />
+        <LedgerColophon localOnly={PORTFOLIO_MODE} onHelp={() => openGuide()} helpRef={helpRef} />
+        <VaultGuideDialog open={guideOpen} setOpen={setGuideOpen} restoreFocus={() => {
+          if (guideFromNudge.current) focusLogButton();
+          else helpRef.current?.focus({ preventScroll: true });
+        }} />
       </div>
 
       <FloatingDock items={dockItems} />

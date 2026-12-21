@@ -10,7 +10,9 @@ it('starts empty and lets a local transaction be created, edited, loaded again a
   const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   try {
     const first = render(<App />);
-    expect(screen.getByText('Welcome to your clean VaultFlow ledger')).toBeInTheDocument();
+    expect(screen.queryByText('Welcome to your clean VaultFlow ledger')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Opening your ledger');
+    expect(await screen.findByText('Welcome to your clean VaultFlow ledger')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add Account' })).toBeInTheDocument();
     expect(await loadLocalSnapshot()).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Log First Transaction' }));
@@ -64,4 +66,20 @@ it('lets a user pause and resume ambient movement', () => {
   expect(container.querySelector('.vf-shell')).toHaveAttribute('data-still', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'Resume ambient motion' }));
   expect(container.querySelector('.vf-shell')).toHaveAttribute('data-still', 'false');
+});
+
+it('remembers skipped hints but keeps all seven Help topics available', async () => {
+  const first = render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Skip hints' }));
+  expect(screen.queryByRole('button', { name: 'Quick guide' })).not.toBeInTheDocument();
+  first.unmount();
+
+  render(<App />);
+  await screen.findByText('Welcome to your clean VaultFlow ledger');
+  expect(screen.queryByRole('button', { name: 'Quick guide' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Help' }));
+  const guide = screen.getByRole('dialog', { name: 'VaultFlow quick guide' });
+  expect(within(guide).getAllByRole('listitem')).toHaveLength(7);
+  fireEvent.click(within(guide).getByRole('button', { name: 'Done' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
