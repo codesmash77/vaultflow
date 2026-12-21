@@ -46,13 +46,13 @@
 }
 .vf-colophon-imprint p{margin:0;font-size:.73rem}
 .vf-colophon-imprint nav{display:flex;align-items:center;flex-wrap:wrap;gap:0 .35rem}
-.vf-colophon-imprint a{
+.vf-colophon-imprint :is(a,button){
   color:var(--vf-end-copy);min-height:44px;padding:0 .35rem;
   display:inline-flex;align-items:center;border-radius:.35rem;text-underline-offset:.22em;
   font-size:.78rem;line-height:1.2;
 }
-.vf-colophon-imprint a:hover{color:var(--vf-end-title);background:var(--vf-end-hover);text-decoration:underline}
-.vf-colophon-imprint a:focus-visible{outline:2px solid var(--vf-end-accent);outline-offset:1px}
+.vf-colophon-imprint :is(a,button):hover{color:var(--vf-end-title);background:var(--vf-end-hover);text-decoration:underline}
+.vf-colophon-imprint :is(a,button):focus-visible{outline:2px solid var(--vf-end-accent);outline-offset:1px}
 html[data-vf-theme='light'] .vf-colophon{
   --vf-end-bg:#fff9e7;--vf-end-deep:#f1e6ce;--vf-end-wash:#f7e5b6;
   --vf-end-edge:#a38c58;--vf-end-inset:#8a733b53;--vf-end-title:#294334;
@@ -67,5 +67,5 @@ html[data-vf-theme='light'] .vf-colophon{
   .vf-colophon-ornament{width:min(100%,18rem);max-height:5.15rem;margin-block:-.15rem .05rem}
   .vf-colophon-imprint{padding-top:.45rem;padding-bottom:.25rem}
   .vf-colophon-imprint nav{gap:0 .15rem;margin-inline:-.32rem 0}
-  .vf-colophon-imprint a{font-size:.74rem;padding-inline:.32rem}
+  .vf-colophon-imprint :is(a,button){font-size:.74rem;padding-inline:.32rem}
 }

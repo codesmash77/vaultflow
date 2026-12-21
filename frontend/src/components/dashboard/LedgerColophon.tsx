@@ -1,3 +1,4 @@
+import { InstallLink } from '@/components/dashboard/InstallLink';
 import { LegalLink } from '@/components/dashboard/LegalLink';
 import './LedgerColophon.css';
 
@@ -47,7 +48,8 @@ export function LedgerColophon({ localOnly }: { localOnly: boolean }) {
       </div>
       <div className="vf-colophon-imprint">
         <p>© 2026 codesmash77</p>
-        <nav aria-label="Legal and creator">
+        <nav aria-label="App information">
+          <InstallLink />
           <LegalLink page="privacy" />
           <LegalLink page="terms" />
           <a href="https://github.com/codesmash77" aria-label="codesmash77 on GitHub">GitHub</a>

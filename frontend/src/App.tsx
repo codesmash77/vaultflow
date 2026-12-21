@@ -9,10 +9,9 @@ import './vault-theme.css';
 import { useVaultTheme } from '@/hooks/useVaultTheme';
 import { useAmbientMotion } from '@/hooks/useAmbientMotion';
 import { useWoodlandAudio } from '@/hooks/useWoodlandAudio';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   CloudOff,
-  Download,
   Landmark,
   LayoutDashboard,
   ListOrdered,
@@ -30,7 +29,6 @@ import {
 import { CsvImportDialog } from '@/components/dashboard/CsvImportDialog';
 import { TransactionDialog } from '@/components/dashboard/TransactionDialog';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { AccountsView } from '@/components/views/AccountsView';
 import { BudgetsView } from '@/components/views/BudgetsView';
 import { LedgerView } from '@/components/views/LedgerView';
@@ -38,11 +36,6 @@ import { OverviewView } from '@/components/views/OverviewView';
 import { PlanningView } from '@/components/views/PlanningView';
 import { useBudgetStore } from '@/hooks/useBudgetStore';
 import type { Transaction } from '@/types/budget';
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
 
 export function App() {
   const [activeTab, chooseActiveTab] = useState<VaultView>(() => readVaultPreferences().view);
@@ -85,24 +78,6 @@ export function App() {
   const [txDialogOpen, setTxDialogOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [csvOpen, setCsvOpen] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      e.preventDefault();
-      setInstallPrompt(e as BeforeInstallPromptEvent);
-    };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, []);
-
-  const handleInstallPwa = async () => {
-    if (!installPrompt) return;
-    await installPrompt.prompt();
-    await installPrompt.userChoice;
-    setInstallPrompt(null);
-  };
-
   const dockItems: DockItem[] = [
     {
       id: 'overview',
@@ -169,7 +144,7 @@ export function App() {
             <AppearanceMenu theme={theme} chooseTheme={chooseTheme} ambient={ambient} audio={audio} />
           </div>
         </header>
-        {(periodView || !PORTFOLIO_MODE || installPrompt) && <div className="vf-period-toolbar" role="group" aria-label={periodView ? "Ledger period" : "Ledger utilities"}>
+        {(periodView || !PORTFOLIO_MODE) && <div className="vf-period-toolbar" role="group" aria-label={periodView ? "Ledger period" : "Ledger utilities"}>
           {periodView && <MonthNavigator key={periodView} year={selectedYear} month={selectedMonth} onStep={stepMonth} onSelect={selectMonth} />}
           <div className="flex items-center gap-2">
             {!PORTFOLIO_MODE && <button
@@ -202,11 +177,6 @@ export function App() {
               </Badge>
             </button>}
 
-            {installPrompt && (
-              <Button size="sm" variant="outline" onClick={() => void handleInstallPwa()}>
-                <Download className="h-3.5 w-3.5" /> Install App
-              </Button>
-            )}
 
           </div>
         </div>}
