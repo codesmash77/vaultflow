@@ -59,3 +59,5 @@ npm run preview
 The public app does not send transactions to a server. Your records and preferences are specific to the browser profile and site address. Clearing site storage can erase them; download a JSON backup before switching browsers or clearing site data. See [Privacy](https://vaultflow-ledger.netlify.app/privacy.html), [Terms](https://vaultflow-ledger.netlify.app/terms.html), and [deployment notes](docs/DEPLOYMENT.md).
 
 Built by [codesmash77](https://github.com/codesmash77).
+
+**Soundtrack:** *Runeglass* is an original 16-bar ambient synth score. The Appearance and sound menu plays it on demand. All voices are synthesized locally; there are no audio downloads, samples or autoplay.

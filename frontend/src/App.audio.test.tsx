@@ -8,7 +8,7 @@ afterEach(() => { vi.unstubAllGlobals(); localStorage.removeItem(VAULT_PREFERENC
 it('does not start automatically and stops the audio on click or unmount', async () => {
   const sequence = { constructed: 0, resumed: 0, closed: 0 };
   const param = { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} };
-  const node = () => ({ gain: { ...param }, delayTime: { ...param }, frequency: { ...param }, Q: { ...param }, connect<T>(target: T) { return target; }, disconnect() {}, start() {}, stop() {} });
+  const node = () => ({ gain: { ...param }, delayTime: { ...param }, frequency: { ...param }, detune: { ...param }, Q: { ...param }, connect<T>(target: T) { return target; }, disconnect() {}, start() {}, stop() {} });
   class StubContext {
     currentTime = 0;
     destination = node();
@@ -24,12 +24,12 @@ it('does not start automatically and stops the audio on click or unmount', async
   const { unmount } = render(<App />);
   expect(sequence.constructed).toBe(0);
   fireEvent.click(screen.getByRole('button', { name: 'Appearance and sound' }));
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Play woodland music' })); });
-  expect(screen.getByRole('button', { name: 'Stop woodland music' })).toHaveAttribute('aria-pressed','true');
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Play Runeglass' })); });
+  expect(screen.getByRole('button', { name: 'Stop Runeglass' })).toHaveAttribute('aria-pressed','true');
   expect(sequence.resumed).toBe(1);
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop woodland music' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop Runeglass' })); });
   expect(sequence.closed).toBe(1);
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Play woodland music' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Play Runeglass' })); });
   unmount();
   expect(sequence.closed).toBe(2);
 });
@@ -40,6 +40,6 @@ it('offers Resume after an earlier opt-in without starting music on page load', 
   vi.stubGlobal('AudioContext', ctor);
   render(<App />);
   fireEvent.click(screen.getByRole('button', { name: 'Appearance and sound' }));
-  expect(screen.getByRole('button', { name: 'Resume woodland music' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Resume Runeglass' })).toBeInTheDocument();
   expect(ctor).not.toHaveBeenCalled();
 });

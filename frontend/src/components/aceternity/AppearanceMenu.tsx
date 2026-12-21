@@ -17,7 +17,7 @@ export function AppearanceMenu({ theme, chooseTheme, ambient, audio }: Appearanc
   const id = useId();
   const light = theme === 'light';
   const soundOn = audio.phase === 'starting' || audio.phase === 'playing';
-  const musicLabel = soundOn ? 'Stop woodland music' : audio.musicWanted ? 'Resume woodland music' : 'Play woodland music';
+  const musicLabel = soundOn ? 'Stop Runeglass' : audio.musicWanted ? 'Resume Runeglass' : 'Play Runeglass';
 
   useEffect(() => {
     if (!open) return;
@@ -68,7 +68,7 @@ export function AppearanceMenu({ theme, chooseTheme, ambient, audio }: Appearanc
         aria-pressed={soundOn} title={musicLabel}
         onClick={() => void audio.toggle()}>
         <span className="vf-appearance-icon" aria-hidden="true"><Music2 size={15} /></span>
-        <span><strong>Woodland music</strong><small>{soundOn ? 'On · tap to stop' : audio.musicWanted ? 'Off · tap to resume' : 'Off · tap to play'}</small></span>
+        <span><strong>Runeglass</strong><small>{soundOn ? 'Original synth · tap to stop' : audio.musicWanted ? 'Original synth · tap to resume' : 'Original synth · tap to play'}</small></span>
       </button>
       {audio.phase === 'unavailable' && <p className="vf-appearance-tip" role="status">Music could not start.</p>}
     </section>}

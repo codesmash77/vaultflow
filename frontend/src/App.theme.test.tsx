@@ -32,7 +32,7 @@ it('opens appearance controls, keeps calendar separate, and returns focus on Esc
   render(<App />);
   const trigger = screen.getByRole('button', { name: 'Appearance and sound' });
   expect(trigger).toHaveAttribute('aria-expanded','false');
-  expect(screen.queryByRole('button', { name: 'Play woodland music' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Play Runeglass' })).not.toBeInTheDocument();
   expect(screen.getByRole('group', { name: 'Ledger period' }).closest('header')).toBeNull();
   fireEvent.click(trigger);
   expect(trigger).toHaveAttribute('aria-expanded','true');
