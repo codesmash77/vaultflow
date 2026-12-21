@@ -1,0 +1,203 @@
+import type { LedgerSnapshot } from '@/types/budget';
+
+export function createTestSnapshot(today = new Date()): LedgerSnapshot {
+  const now = today.toISOString();
+  const y = today.getUTCFullYear();
+  const m = String(today.getUTCMonth() + 1).padStart(2, '0');
+  const prevMonthDate = new Date(Date.UTC(y, today.getUTCMonth() - 1, 15));
+  const py = prevMonthDate.getUTCFullYear();
+  const pm = String(prevMonthDate.getUTCMonth() + 1).padStart(2, '0');
+
+  const d = (day: number) => `${y}-${m}-${String(Math.min(day, 28)).padStart(2, '0')}`;
+
+  const checkingId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+  const savingsId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
+  const groceriesId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+  const diningId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
+  const salaryId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3';
+
+  return {
+    accounts: [
+      {
+        id: checkingId,
+        name: 'Test Checking',
+        kind: 'Checking',
+        currency: 'USD',
+        opening_balance_cents: 425_000,
+        archived: false,
+        created_at: now,
+        updated_at: now,
+        deleted_at: null,
+      },
+      {
+        id: savingsId,
+        name: 'Test Savings',
+        kind: 'Savings',
+        currency: 'USD',
+        opening_balance_cents: 1_850_000,
+        archived: false,
+        created_at: now,
+        updated_at: now,
+        deleted_at: null,
+      },
+    ],
+    categories: [
+      {
+        id: groceriesId,
+        name: 'Groceries',
+        icon: 'shopping-bag',
+        color: 'emerald',
+        kind: 'Expense',
+        monthly_limit_cents: 70_000,
+        rollover_enabled: true,
+        created_at: now,
+        updated_at: now,
+        deleted_at: null,
+      },
+      {
+        id: diningId,
+        name: 'Dining',
+        icon: 'coffee',
+        color: 'amber',
+        kind: 'Expense',
+        monthly_limit_cents: 35_000,
+        rollover_enabled: false,
+        created_at: now,
+        updated_at: now,
+        deleted_at: null,
+      },
+      {
+        id: salaryId,
+        name: 'Salary',
+        icon: 'briefcase',
+        color: 'emerald',
+        kind: 'Income',
+        monthly_limit_cents: null,
+        rollover_enabled: false,
+        created_at: now,
+        updated_at: now,
+        deleted_at: null,
+      },
+    ],
+    transactions: [
+      {
+        id: 'cccccccc-cccc-4ccc-8ccc-ccccccccccc0',
+        account_id: checkingId,
+        category_id: groceriesId,
+        transfer_account_id: null,
+        kind: 'Expense',
+        amount_cents: 56_000,
+        merchant: 'Market',
+        note: 'Prior month groceries (creates $140 rollover)',
+        occurred_on: `${py}-${pm}-15`,
+        status: 'Cleared',
+        tags: [],
+        created_at: now,
+        updated_at: now,
+        deleted_at: null,
+      },
+      {
+        id: 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1',
+        account_id: checkingId,
+        category_id: salaryId,
+        transfer_account_id: null,
+        kind: 'Income',
+        amount_cents: 685_000,
+        merchant: 'Payroll',
+        note: '',
+        occurred_on: d(1),
+        status: 'Cleared',
+        tags: [],
+        created_at: now,
+        updated_at: now,
+        deleted_at: null,
+      },
+      {
+        id: 'cccccccc-cccc-4ccc-8ccc-ccccccccccc2',
+        account_id: checkingId,
+        category_id: groceriesId,
+        transfer_account_id: null,
+        kind: 'Expense',
+        amount_cents: 24_850,
+        merchant: 'Whole Foods',
+        note: '',
+        occurred_on: d(4),
+        status: 'Cleared',
+        tags: [],
+        created_at: now,
+        updated_at: now,
+        deleted_at: null,
+      },
+      {
+        id: 'cccccccc-cccc-4ccc-8ccc-ccccccccccc3',
+        account_id: checkingId,
+        category_id: diningId,
+        transfer_account_id: null,
+        kind: 'Expense',
+        amount_cents: 12_400,
+        merchant: 'Bistro',
+        note: '',
+        occurred_on: d(6),
+        status: 'Cleared',
+        tags: [],
+        created_at: now,
+        updated_at: now,
+        deleted_at: null,
+      },
+      {
+        id: 'cccccccc-cccc-4ccc-8ccc-ccccccccccc4',
+        account_id: checkingId,
+        category_id: salaryId,
+        transfer_account_id: savingsId,
+        kind: 'Transfer',
+        amount_cents: 120_000,
+        merchant: 'Sweep',
+        note: '',
+        occurred_on: d(9),
+        status: 'Cleared',
+        tags: [],
+        created_at: now,
+        updated_at: now,
+        deleted_at: null,
+      },
+    ],
+    recurring_rules: [
+      {
+        id: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1',
+        template_merchant: 'Rent',
+        account_id: checkingId,
+        category_id: diningId,
+        kind: 'Expense',
+        amount_cents: 185_000,
+        cadence: 'Monthly',
+        next_run_on: d(2),
+        auto_post: true,
+        active: true,
+        created_at: now,
+        updated_at: now,
+        deleted_at: null,
+      },
+    ],
+    goals: [
+      {
+        id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1',
+        name: 'Emergency Fund',
+        target_cents: 2_500_000,
+        saved_cents: 1_850_000,
+        monthly_contribution_cents: 120_000,
+        target_date: null,
+        color: 'emerald',
+        created_at: now,
+        updated_at: now,
+        deleted_at: null,
+      },
+    ],
+    settings: {
+      default_currency: 'USD',
+      month_start_day: 1,
+      locale: 'en-US',
+      updated_at: now,
+    },
+    server_time: now,
+  };
+}

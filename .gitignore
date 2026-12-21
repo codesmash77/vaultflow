@@ -1,0 +1,13 @@
+/target/
+/data/
+*.redb
+*.sqlite
+*.sqlite3
+*.db
+.env
+.env.*
+/frontend/node_modules/
+/frontend/dist/
+*.tsbuildinfo
+
+.netlify/

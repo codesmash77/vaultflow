@@ -1,0 +1,374 @@
+import { todayLedgerDay } from '@/lib/calendar';
+import { ConfirmRecordAction, type RecordAction } from '@/components/ui/confirm-record-action';
+import React, { useEffect, useState } from 'react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input, Label } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Switch, Tabs, TabsList, TabsTrigger } from '@/components/ui/controls';
+import { parseMoneyToCents } from '@/lib/money';
+import type { Account, Category, Transaction, TransactionDependencies, TransactionKind } from '@/types/budget';
+
+interface TransactionDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  accounts: Account[];
+  categories: Category[];
+  currency: string;
+  editing?: Transaction | null;
+  onSave: (tx: Transaction, dependencies?: TransactionDependencies) => Promise<void>;
+  onDelete?: (txId: string) => Promise<void>;
+  onCreateAccount: (account: Account) => Promise<void>;
+  onCreateCategory: (category: Category) => Promise<void>;
+}
+
+export function TransactionDialog({
+  open,
+  onOpenChange,
+  accounts,
+  categories,
+  currency,
+  editing,
+  onSave,
+  onDelete,
+}: TransactionDialogProps) {
+  const activeAccounts = accounts.filter((a) => !a.deleted_at && !a.archived);
+  const activeCategories = categories.filter((c) => !c.deleted_at);
+  const [remove, setRemove] = useState<RecordAction | null>(null);
+  const sourceAccounts = accounts.filter((a) => !a.deleted_at && (!a.archived || a.id === editing?.account_id));
+  const destinationAccounts = accounts.filter((a) => !a.deleted_at && (!a.archived || a.id === editing?.transfer_account_id));
+
+
+  const [kind, setKind] = useState<TransactionKind>('Expense');
+  const [merchant, setMerchant] = useState('');
+  const [amountInput, setAmountInput] = useState('');
+  const [accountId, setAccountId] = useState('');
+  const [newAccountName, setNewAccountName] = useState('');
+  const [transferAccountId, setTransferAccountId] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [occurredOn, setOccurredOn] = useState(todayLedgerDay);
+  const [note, setNote] = useState('');
+  const [cleared, setCleared] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    if (editing) {
+      setKind(editing.kind);
+      setMerchant(editing.merchant);
+      setAmountInput((editing.amount_cents / 100).toFixed(2));
+      setAccountId(editing.account_id);
+      setTransferAccountId(editing.transfer_account_id ?? activeAccounts[1]?.id ?? '');
+      setCategoryId(editing.category_id);
+      setNewAccountName('');
+      setNewCategoryName('');
+      setOccurredOn(editing.occurred_on);
+      setNote(editing.note);
+      setCleared(editing.status === 'Cleared');
+      setError(null);
+    } else {
+      setKind('Expense');
+      setMerchant('');
+      setAmountInput('');
+      setAccountId(activeAccounts[0]?.id ?? '');
+      setTransferAccountId(activeAccounts[1]?.id ?? '');
+      setCategoryId(
+        activeCategories.find((c) => c.kind === 'Expense')?.id ?? activeCategories[0]?.id ?? ''
+      );
+      setNewAccountName('');
+      setNewCategoryName('');
+      setOccurredOn(todayLedgerDay());
+      setNote('');
+      setCleared(true);
+      setError(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editing]);
+
+  const filteredCategories = activeCategories.filter((c) =>
+    kind === 'Income' ? c.kind === 'Income' : c.kind === 'Expense'
+  );
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cents = parseMoneyToCents(amountInput);
+    if (cents === null || cents <= 0) {
+      setError('Enter a valid positive amount (up to 2 decimal places).');
+      return;
+    }
+    if (!merchant.trim()) {
+      setError('Merchant or description is required.');
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+
+    const dependencies: TransactionDependencies = {};
+    let resolvedAccountId = accountId;
+    if (!resolvedAccountId) {
+      const accName = newAccountName.trim();
+      if (kind === 'Transfer' || !accName) {
+        setError(kind === 'Transfer' ? 'Add two accounts before creating a transfer.' : 'Enter a name for your first account.');
+        return;
+      }
+      dependencies.account = {
+        id: crypto.randomUUID(), name: accName, kind: 'Checking', currency,
+        opening_balance_cents: 0, archived: false, created_at: nowIso, updated_at: nowIso, deleted_at: null,
+      };
+      resolvedAccountId = dependencies.account.id;
+    }
+
+    if (kind === 'Transfer' && (!transferAccountId || transferAccountId === resolvedAccountId)) {
+      setError('Transfers require two distinct accounts.');
+      return;
+    }
+
+    let resolvedCategoryId = categoryId;
+    if (kind !== 'Transfer' && !resolvedCategoryId) {
+      const catName = newCategoryName.trim();
+      if (!catName) {
+        setError('Select a category or enter a name for your first one.');
+        return;
+      }
+      dependencies.category = {
+        id: crypto.randomUUID(), name: catName, icon: 'tag',
+        color: kind === 'Income' ? 'emerald' : 'cyan',
+        kind: kind === 'Income' ? 'Income' : 'Expense', monthly_limit_cents: null,
+        rollover_enabled: false, created_at: nowIso, updated_at: nowIso, deleted_at: null,
+      };
+      resolvedCategoryId = dependencies.category.id;
+    }
+
+    const nextTx: Transaction = {
+      id: editing?.id ?? crypto.randomUUID(),
+      account_id: resolvedAccountId,
+      category_id: kind === 'Transfer' ? resolvedAccountId : resolvedCategoryId,
+      transfer_account_id: kind === 'Transfer' ? transferAccountId : null,
+      kind,
+      amount_cents: cents,
+      merchant: merchant.trim(),
+      note: note.trim(),
+      occurred_on: occurredOn,
+      status: cleared ? 'Cleared' : 'Pending',
+      tags: editing?.tags ?? [],
+      created_at: editing?.created_at ?? nowIso,
+      updated_at: nowIso,
+      deleted_at: null,
+    };
+
+    try {
+      await onSave(nextTx, dependencies);
+      onOpenChange(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save the transaction.');
+    }
+  };
+
+  return (
+    <>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{editing ? 'Edit Transaction' : 'Log Transaction'}</DialogTitle>
+          <DialogDescription>
+            Record an expense, income, or account transfer.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <Tabs
+            value={kind}
+            onValueChange={(v) => {
+              const nextKind = v as TransactionKind;
+              setKind(nextKind);
+              const matching = activeCategories.find((c) =>
+                nextKind === 'Income' ? c.kind === 'Income' : c.kind === 'Expense'
+              );
+              setCategoryId(matching ? matching.id : '');
+            }}
+          >
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="Expense">Expense</TabsTrigger>
+              <TabsTrigger value="Income">Income</TabsTrigger>
+              <TabsTrigger value="Transfer">Transfer</TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="tx-amount">Amount ({currency})</Label>
+              <Input
+                id="tx-amount"
+                placeholder="42.50"
+                value={amountInput}
+                onChange={(e) => setAmountInput(e.target.value)}
+                className="tabular-nums"
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="tx-date">Date</Label>
+              <Input
+                id="tx-date"
+                type="date"
+                value={occurredOn}
+                onChange={(e) => setOccurredOn(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="tx-merchant">Merchant / Description</Label>
+            <Input
+              id="tx-merchant"
+              placeholder="Whole Foods Market"
+              value={merchant}
+              onChange={(e) => setMerchant(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>{kind === 'Transfer' ? 'From Account' : 'Account'}</Label>
+              {sourceAccounts.length > 0 ? (
+                <Select value={accountId} onValueChange={setAccountId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Account" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {sourceAccounts.map((acc) => (
+                      <SelectItem key={acc.id} value={acc.id}>
+                        {acc.name}{acc.archived ? " (archived)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  placeholder="New account (e.g. Checking)"
+                  value={newAccountName}
+                  onChange={(e) => setNewAccountName(e.target.value)}
+                  required
+                />
+              )}
+            </div>
+
+            {kind === 'Transfer' ? (
+              <div className="space-y-1.5">
+                <Label>To Account</Label>
+                {destinationAccounts.some((acc) => acc.id !== accountId) ? (
+                  <Select value={transferAccountId} onValueChange={setTransferAccountId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Destination" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {destinationAccounts.filter((acc) => acc.id !== accountId).map((acc) => (
+                        <SelectItem key={acc.id} value={acc.id}>
+                          {acc.name}{acc.archived ? " (archived)" : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <p className="pt-2 text-xs text-amber-400">
+                    Add a 2nd account in Accounts first.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <Label>Category</Label>
+                {filteredCategories.length > 0 ? (
+                  <Select value={categoryId} onValueChange={setCategoryId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {filteredCategories.map((cat) => (
+                        <SelectItem key={cat.id} value={cat.id}>
+                          {cat.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    placeholder={
+                      kind === 'Income'
+                        ? 'New category (e.g. Salary)'
+                        : 'New category (e.g. Groceries)'
+                    }
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                    required
+                  />
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="tx-note">Note (optional)</Label>
+            <Input
+              id="tx-note"
+              placeholder="Receipt memo or split details"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-zinc-900/60 px-3 py-2">
+            <div>
+              <p className="text-xs font-medium text-zinc-200">Cleared Transaction</p>
+              <p className="text-[11px] text-zinc-400">Turn off for pending card holds</p>
+            </div>
+            <Switch checked={cleared} onCheckedChange={setCleared} />
+          </div>
+
+          {error && <p className="text-xs text-rose-400">{error}</p>}
+
+          <div className="flex items-center justify-between gap-2 pt-2">
+            <div>
+              {editing && onDelete && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={() => setRemove({
+                    title: 'Delete this transaction?',
+                    detail: 'This removes the entry from the ledger and recalculates balances and budgets.',
+                    run: async () => { await onDelete(editing.id); onOpenChange(false); },
+                  })}
+                >
+                  Delete
+                </Button>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">{editing ? 'Save Changes' : 'Add Transaction'}</Button>
+            </div>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+    <ConfirmRecordAction action={remove} onClose={() => setRemove(null)} />
+    </>
+  );
+}

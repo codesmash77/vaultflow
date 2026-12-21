@@ -1,0 +1,61 @@
+<div align="center">
+  <img src="frontend/public/favicon.svg" width="82" height="82" alt="VaultFlow’s lantern and open-ledger logo">
+  <h1>VaultFlow</h1>
+  <p><strong>A calm, offline-first workspace for personal budgeting.</strong></p>
+  <p><a href="https://vaultflow-ledger.netlify.app/">Open VaultFlow ↗</a></p>
+</div>
+
+VaultFlow starts with an empty ledger. Add your accounts, record income or spending, and build a budget at your own pace. The public app runs entirely in your browser: no account, no remote ledger.
+
+## Showcase
+
+![VaultFlow desktop dashboard in the dark woodland theme, showing sample balances and charts](docs/screenshots/vaultflow-desktop.webp)
+
+<details>
+  <summary>See the sunlit mobile view</summary>
+  <img src="docs/screenshots/vaultflow-light-mobile.webp" width="360" alt="VaultFlow in the light woodland theme at a mobile width">
+</details>
+
+*Screenshots show fictional sample records. A fresh VaultFlow workspace has no preloaded records.*
+
+## What you can do
+
+- **Keep a ledger.** Record, edit, and delete expenses, income, and same-currency transfers. Reconcile entries and review monthly spending.
+- **Plan ahead.** Create budget categories and monthly limits, track savings goals, and generate due entries from recurring schedules. Jump to another month without changing any recorded dates.
+- **Make it yours.** Choose light or dark woodland, pause the scenery, or turn on the original ambient music. Music is off until you choose to play it.
+- **Keep a copy.** Export ledger transactions as CSV or back up and restore the full ledger as JSON.
+
+Accounts with transaction history can be archived and restored. Before deleting a category in use, move or remove its linked transactions and schedules.
+
+## Run locally
+
+Requires Node.js 24 and npm. From the repository root:
+
+```sh
+cd frontend
+npm ci
+npm run dev -- --mode portfolio
+```
+
+Open the URL Vite prints. To verify and build the browser-only app:
+
+```sh
+npm run typecheck
+npm run lint
+npm test
+npm run build:portfolio
+npm run preview
+```
+
+## Architecture and storage
+
+| Layer | Purpose |
+| --- | --- |
+| React · TypeScript · Vite | Dashboard, ledger, budgets, goals, and recurring schedules |
+| IndexedDB · Service worker | Browser-local ledger and an app shell that can load offline after its first visit |
+| CSS · SVG · Web Audio | Woodland visuals, reduced-motion controls, and optional original ambience |
+| Rust · Axum · redb | Optional private development service. It is not part of the public deployment. |
+
+The public app does not send transactions to a server. Your records and preferences are specific to the browser profile and site address. Clearing site storage can erase them; download a JSON backup before switching browsers or clearing site data. See [Privacy](https://vaultflow-ledger.netlify.app/privacy.html), [Terms](https://vaultflow-ledger.netlify.app/terms.html), and [deployment notes](docs/DEPLOYMENT.md).
+
+Built by [codesmash77](https://github.com/codesmash77).

@@ -1,0 +1,67 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import App from '@/App';
+import { loadLocalSnapshot, loadOutbox } from '@/lib/offline-db';
+
+vi.mock('@/lib/mode', () => ({ PORTFOLIO_MODE: true }));
+
+it('starts empty and lets a local transaction be created, edited, loaded again and deleted', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch');
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  try {
+    const first = render(<App />);
+    expect(screen.getByText('Welcome to your clean VaultFlow ledger')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Account' })).toBeInTheDocument();
+    expect(await loadLocalSnapshot()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Log First Transaction' }));
+    fireEvent.change(screen.getByLabelText(/Amount/i), { target: { value: '12.34' } });
+    fireEvent.change(screen.getByLabelText(/Merchant/i), { target: { value: 'Test market' } });
+    fireEvent.change(screen.getByPlaceholderText(/new account/i), { target: { value: 'Test cash' } });
+    fireEvent.change(screen.getByPlaceholderText(/new category/i), { target: { value: 'Test shopping' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Transaction' }));
+    expect(await screen.findByText('Test market')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const saved = await loadLocalSnapshot();
+    expect(saved?.accounts[0].name).toBe('Test cash');
+    expect(saved?.categories[0].monthly_limit_cents).toBeNull();
+    expect(saved?.transactions[0].amount_cents).toBe(1234);
+    expect(await loadOutbox()).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ledger' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Test market' }));
+    fireEvent.change(screen.getByLabelText(/Merchant/i), { target: { value: 'Edited test market' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    first.unmount();
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ledger' }));
+    expect(await screen.findByText('Edited test market')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Edited test market' }));
+    let confirmation = screen.getByRole('dialog');
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByText('Edited test market')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Edited test market' }));
+    confirmation = screen.getByRole('dialog');
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Confirm Delete' }));
+    await waitFor(async () => expect((await loadLocalSnapshot())?.transactions[0].deleted_at).not.toBeNull());
+    expect(screen.queryByText('Edited test market')).not.toBeInTheDocument();
+    window.dispatchEvent(new Event('online'));
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    fetch.mockRestore();
+    online.mockRestore();
+  }
+});
+
+it('lets a user pause and resume ambient movement', () => {
+  const { container } = render(<App />);
+  expect(container.querySelector('.vf-mark-flame')).toBeInTheDocument();
+  expect(container.querySelector('.vf-landscape')).toBeInTheDocument();
+  expect(container.querySelector('.vf-near-mote')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Appearance and sound' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Pause ambient motion' }));
+  expect(container.querySelector('.vf-shell')).toHaveAttribute('data-still', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Resume ambient motion' }));
+  expect(container.querySelector('.vf-shell')).toHaveAttribute('data-still', 'false');
+});

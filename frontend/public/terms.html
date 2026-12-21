@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Terms &amp; Conditions | VaultFlow</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <style>
+      html { color-scheme: dark; --paper:#13201a; --panel:#1c2d23; --ink:#f9f2df; --body:#cad7c5; --link:#e4c783; --line:#66806a; }
+      html[data-vf-theme="light"] { color-scheme:light; --paper:#f4eedc; --panel:#fff9eb; --ink:#213c2e; --body:#405e4d; --link:#42643e; --line:#b1c3aa; }
+      * { box-sizing:border-box }
+      body { margin:0; color:var(--body); background:var(--paper); font:1rem/1.6 system-ui,sans-serif; }
+      main { max-width:43rem; margin:clamp(1rem,5vw,4rem) auto; padding:clamp(1.2rem,5vw,2.65rem); background:var(--panel); border:1px solid var(--line); border-radius:1rem; }
+      h1,h2 { color:var(--ink); line-height:1.2; }
+      h1 { font:600 clamp(2rem,8vw,3rem)/1.08 Georgia,serif; margin:.65rem 0 1.3rem; }
+      h2 { font-size:1.08rem; margin-top:1.8rem; }
+      p { max-width:38rem; }
+      a { color:var(--link); text-underline-offset:.18em; }
+      a:focus-visible { outline:2px solid var(--link); outline-offset:4px; }
+      .label { font:600 .79rem/1.4 system-ui; color:var(--link); text-transform:uppercase; letter-spacing:.13em; margin:0; }
+      .return { display:inline-block; margin-top:1.3rem; }
+      @media (max-width:46rem) { main { margin-inline:1rem; } }
+    </style>
+    <script>try { const prefs = JSON.parse(localStorage.getItem('vaultflow-preferences:v1') || '{}'); const theme = prefs?.version === 1 && (prefs.theme === 'light' || prefs.theme === 'dark') ? prefs.theme : localStorage.getItem('vaultflow-theme'); if (theme === 'light') document.documentElement.dataset.vfTheme = 'light'; } catch { /* Use the default color scheme. */ }</script>
+  </head>
+  <body>
+    <main>
+      <p class="label">VaultFlow</p>
+      <h1>Terms &amp; Conditions</h1>
+      <p>VaultFlow is a personal budgeting tool. It helps you organize your own records; it is not financial advice. Check the entries, totals, and projections against your own records before relying on them.</p>
+      <h2>Accuracy and storage</h2>
+      <p>Calculations and projections depend on your inputs and the app’s current features. Accuracy, availability, and continued browser storage are not guaranteed. You are responsible for reviewing the numbers and keeping copies of important records.</p>
+      <h2>Your backups</h2>
+      <p>The public app stores data locally and cannot restore a deleted or lost ledger for you. Export a JSON backup before clearing browser data, moving devices, or making significant changes. Keep backups somewhere you trust.</p>
+      <p>© 2026 codesmash77. <a href="https://github.com/codesmash77">Creator on GitHub</a>.</p>
+      <a class="return" href="/">Return to VaultFlow</a>
+    </main>
+  </body>
+</html>

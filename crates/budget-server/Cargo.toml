@@ -1,0 +1,24 @@
+[package]
+name = "budget-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+budget-core = { path = "../budget-core" }
+axum = "0.7"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tower-http = { version = "0.5", features = ["cors", "fs", "trace"] }
+redb = "2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+thiserror = { workspace = true }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tower = { version = "0.4", features = ["util"] }
+tempfile = "3"
+http-body-util = "0.1"

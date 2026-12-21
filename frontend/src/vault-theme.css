@@ -1,0 +1,30 @@
+/* Existing dark utility classes are theme-mapped here, including portaled dialogs.
+   Accent text stays saturated but dark enough for the sunlit paper surfaces. */
+html[data-vf-theme='light'] :is([class~='bg-zinc-950'], [class~='bg-zinc-900/70'], [class~='bg-zinc-900/80'], [class~='bg-zinc-900/90'], [class~='bg-zinc-950/95']) { background-color:#fffaf0; }
+html[data-vf-theme='light'] :is([class~='bg-zinc-900/75'], [class~='bg-zinc-950/80']) { background-color:#fffcf3eb; }
+html[data-vf-theme='light'] :is([class~='bg-zinc-900/60'], [class~='bg-zinc-950/60'], [class~='bg-zinc-800'], [class~='bg-zinc-800/80']) { background-color:#e7eddf; }
+html[data-vf-theme='light'] [class~='bg-black/75'] { background-color:#1a322862; }
+html[data-vf-theme='light'] :is([class~='border-white/5'],[class~='border-white/10'],[class~='border-white/15']) { border-color:#4a70513d; }
+html[data-vf-theme='light'] [class~='divide-white/5'] > :not([hidden]) ~ :not([hidden]) { border-color:#4a705132; }
+html[data-vf-theme='light'] :is([class~='text-zinc-50'],[class~='text-zinc-100'],[class~='text-zinc-200']) { color:#183527; }
+html[data-vf-theme='light'] :is([class~='text-zinc-300'],[class~='text-zinc-400'],[class~='text-zinc-500']) { color:#415e4d; }
+html[data-vf-theme='light'] :is([class~='text-emerald-300'],[class~='text-emerald-400']) { color:#165e43; }
+html[data-vf-theme='light'] :is([class~='text-cyan-300'],[class~='text-cyan-400']) { color:#11576b; }
+html[data-vf-theme='light'] :is([class~='text-amber-200'],[class~='text-amber-300'],[class~='text-amber-400']) { color:#745016; }
+html[data-vf-theme='light'] :is([class~='text-rose-300'],[class~='text-rose-400']) { color:#96203e; }
+html[data-vf-theme='light'] [class~='text-violet-400'] { color:#5c3c89; }
+html[data-vf-theme='light'] [class~='bg-emerald-500'][class~='text-zinc-950'] { color:#fffdf6; background-color:#237657; }
+html[data-vf-theme='light'] [class~='bg-emerald-500'][class~='text-zinc-950']:hover { background-color:#155e42; }
+html[data-vf-theme='light'] :is([class~='bg-rose-600'],[class~='bg-rose-600']:hover) { color:#fff9f7; background-color:#a62348; }
+html[data-vf-theme='light'] [class~='bg-rose-600']:hover { background-color:#8c1838; }
+html[data-vf-theme='light'] :is([class~='hover:bg-zinc-700'],[class~='hover:bg-zinc-800'],[class~='hover:bg-zinc-800/80'],[class~='hover:bg-zinc-900'],[class~='hover:bg-zinc-900/50']):hover,
+html[data-vf-theme='light'] .group:hover [class~='group-hover:bg-zinc-900'],
+html[data-vf-theme='light'] [class~='focus:bg-zinc-800']:focus,
+html[data-vf-theme='light'] [class~='data-[state=active]:bg-zinc-800'][data-state='active'] { background-color:#d9e6d5; }
+html[data-vf-theme='light'] :is([class~='hover:text-zinc-50'],[class~='hover:text-zinc-100']):hover,
+html[data-vf-theme='light'] [class~='focus:text-zinc-50']:focus,
+html[data-vf-theme='light'] [class~='data-[state=active]:text-zinc-50'][data-state='active'] { color:#183527; }
+html[data-vf-theme='light'] :is([class~='hover:text-rose-300'],[class~='hover:text-rose-400']):hover { color:#831934; }
+html[data-vf-theme='light'] :is(input,textarea)::placeholder { color:#57675c; }
+html[data-vf-theme='light'] input[type='file']::file-selector-button { background:#d8e8da; color:#214635; }
+html[data-vf-theme='light'] ::selection { color:#163a2a; background:#b8dfc5; }

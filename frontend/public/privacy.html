@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Privacy | VaultFlow</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <style>
+      html { color-scheme: dark; --paper:#13201a; --panel:#1c2d23; --ink:#f9f2df; --body:#cad7c5; --link:#e4c783; --line:#66806a; }
+      html[data-vf-theme="light"] { color-scheme:light; --paper:#f4eedc; --panel:#fff9eb; --ink:#213c2e; --body:#405e4d; --link:#42643e; --line:#b1c3aa; }
+      * { box-sizing:border-box }
+      body { margin:0; color:var(--body); background:var(--paper); font:1rem/1.6 system-ui,sans-serif; }
+      main { max-width:43rem; margin:clamp(1rem,5vw,4rem) auto; padding:clamp(1.2rem,5vw,2.65rem); background:var(--panel); border:1px solid var(--line); border-radius:1rem; }
+      h1,h2 { color:var(--ink); line-height:1.2; }
+      h1 { font:600 clamp(2rem,8vw,3rem)/1.08 Georgia,serif; margin:.65rem 0 1.3rem; }
+      h2 { font-size:1.08rem; margin-top:1.8rem; }
+      p { max-width:38rem; }
+      a { color:var(--link); text-underline-offset:.18em; }
+      a:focus-visible { outline:2px solid var(--link); outline-offset:4px; }
+      .label { font:600 .79rem/1.4 system-ui; color:var(--link); text-transform:uppercase; letter-spacing:.13em; margin:0; }
+      .return { display:inline-block; margin-top:1.3rem; }
+      @media (max-width:46rem) { main { margin-inline:1rem; } }
+    </style>
+    <script>try { const prefs = JSON.parse(localStorage.getItem('vaultflow-preferences:v1') || '{}'); const theme = prefs?.version === 1 && (prefs.theme === 'light' || prefs.theme === 'dark') ? prefs.theme : localStorage.getItem('vaultflow-theme'); if (theme === 'light') document.documentElement.dataset.vfTheme = 'light'; } catch { /* Use the default color scheme. */ }</script>
+  </head>
+  <body>
+    <main>
+      <p class="label">VaultFlow</p>
+      <h1>Privacy</h1>
+      <p>This notice applies to the public, browser-only VaultFlow app. It does not create an account or send your ledger to a remote database.</p>
+      <h2>What stays in your browser</h2>
+      <p>Your transactions, accounts, budgets, goals, and recurring schedules are saved in IndexedDB in the browser and site profile where you use the app. Preferences such as theme, motion, selected view and period, and whether to show a music resume option are saved locally. Music does not autoplay after refresh. codesmash77, the app creator, does not receive your ledger entries through VaultFlow.</p>
+      <h2>Exports and clearing data</h2>
+      <p>CSV exports and JSON backups are files you choose to download and manage. VaultFlow does not upload them. Clearing this site’s browser data, changing browsers, or using a different device will not transfer your records. Save a backup you control before clearing data or moving devices.</p>
+      <h2>Hosting and support</h2>
+      <p>The host may process ordinary request information such as your IP address, browser information, and requested page to deliver and operate the site. See <a href="https://www.netlify.com/privacy/">Netlify’s Privacy Policy</a> for its practices. You can reach the creator through <a href="https://github.com/codesmash77">GitHub</a>. Don’t share financial records or backup files in public issues or messages.</p>
+      <a class="return" href="/">Return to VaultFlow</a>
+    </main>
+  </body>
+</html>

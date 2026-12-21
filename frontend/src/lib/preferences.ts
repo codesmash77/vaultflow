@@ -1,0 +1,61 @@
+import { isLedgerPeriod, todayLedgerPeriod } from '@/lib/calendar';
+
+export type VaultTheme = 'dark' | 'light';
+export type MotionChoice = 'system' | 'paused' | 'play';
+export type VaultView = 'overview' | 'ledger' | 'budgets' | 'planning' | 'accounts';
+
+type YearMonth = ReturnType<typeof todayLedgerPeriod>;
+type ViewPeriods = { overview: YearMonth; budgets: YearMonth };
+
+interface VaultPreferences {
+  version: 1;
+  theme: VaultTheme;
+  motion: MotionChoice;
+  view: VaultView;
+  periods: ViewPeriods;
+  musicWanted: boolean;
+}
+export const VAULT_PREFERENCES_KEY = 'vaultflow-preferences:v1';
+
+function object(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+function validPeriod(value: unknown): YearMonth {
+  const p = object(value);
+  return typeof p.year === 'number' && typeof p.month === 'number' && isLedgerPeriod(p.year, p.month)
+    ? { year: p.year, month: p.month }
+    : todayLedgerPeriod();
+}
+
+export function readVaultPreferences(): VaultPreferences {
+  const fallback: VaultPreferences = {
+    version: 1, theme: 'dark', motion: 'system', view: 'overview',
+    periods: { overview: todayLedgerPeriod(), budgets: todayLedgerPeriod() }, musicWanted: false,
+  };
+  try {
+    fallback.theme = window.localStorage.getItem('vaultflow-theme') === 'light' ? 'light' : 'dark';
+    const raw = object(JSON.parse(window.localStorage.getItem(VAULT_PREFERENCES_KEY) ?? '{}'));
+    if (raw.version !== 1) return fallback;
+    const periods = object(raw.periods);
+    const view = raw.view;
+    return {
+      version: 1,
+      theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : fallback.theme,
+      motion: raw.motion === 'play' || raw.motion === 'paused' ? raw.motion : 'system',
+      view: view === 'ledger' || view === 'budgets' || view === 'planning' || view === 'accounts' ? view : 'overview',
+      periods: { overview: validPeriod(periods.overview), budgets: validPeriod(periods.budgets) },
+      musicWanted: raw.musicWanted === true,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export function writeVaultPreferences(patch: Partial<Omit<VaultPreferences, 'version'>>) {
+  try {
+    window.localStorage.setItem(VAULT_PREFERENCES_KEY, JSON.stringify({ ...readVaultPreferences(), ...patch }));
+  } catch {
+    // Denied storage never blocks using the app in this tab.
+  }
+}
