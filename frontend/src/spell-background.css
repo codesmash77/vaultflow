@@ -1,0 +1,60 @@
+/* Original decorative linework; no images, fonts, filters or JS animation loops. */
+.vf-sigil-sky {
+  --vf-spell-gold: #efd99d;
+  --vf-spell-mint: #b8dfc7;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  isolation: isolate;
+  color: var(--vf-spell-gold);
+}
+.vf-sigil-sky .vf-sigil {
+  position: absolute;
+  width: clamp(15rem, 27vw, 31rem);
+  aspect-ratio: 1;
+  opacity: .42;
+  color: var(--vf-spell-gold);
+}
+.vf-sigil-sky .vf-sigil svg, .vf-sigil-sky .vf-sigil-stars {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.vf-sigil--gold { top: 5%; right: clamp(-7rem, -5vw, -1rem); transform: rotate(-18deg); }
+.vf-sigil-sky .vf-sigil--mint {
+  bottom: 7%;
+  left: clamp(-8rem, -5vw, -2rem);
+  width: clamp(13rem, 22vw, 24rem);
+  color: var(--vf-spell-mint);
+  opacity: .36;
+  transform: rotate(29deg);
+}
+.vf-sigil-outline { opacity: .54; }
+.vf-sigil-ring { transform-origin: center; transform-box: view-box; animation: vf-sigil-turn 43s linear infinite; }
+.vf-sigil-ring--inner { animation-duration: 57s; animation-direction: reverse; }
+.vf-sigil--mint .vf-sigil-ring--outer { animation-direction: reverse; animation-duration: 49s; }
+.vf-sigil--mint .vf-sigil-ring--inner { animation-direction: normal; animation-duration: 64s; }
+.vf-sigil-core, .vf-sigil-star { animation: vf-sigil-star 8.4s ease-in-out infinite; }
+.vf-sigil-sky .vf-sigil-stars { position: absolute; inset: 0; color: var(--vf-spell-mint); opacity: .8; }
+.vf-sigil-wisp {
+  position: absolute;
+  inset: 3% -8% 12%;
+  background: radial-gradient(ellipse at 97% 22%, #ead39435, transparent 26%), radial-gradient(ellipse at 2% 89%, #8ecaa137, transparent 29%);
+  animation: vf-sigil-drift 18s ease-in-out infinite alternate;
+}
+html[data-vf-theme="light"] .vf-sigil-sky { --vf-spell-gold: #7c511a; --vf-spell-mint: #285e4c; }
+html[data-vf-theme="light"] .vf-sigil-sky .vf-sigil { opacity: .33; }
+html[data-vf-theme="light"] .vf-sigil-sky .vf-sigil--mint { opacity: .29; }
+@keyframes vf-sigil-turn { to { transform: rotate(1turn); } }
+@keyframes vf-sigil-star { 0%,100% { opacity: .36; } 50% { opacity: .9; } }
+@keyframes vf-sigil-drift { from { transform: translate3d(-2%,1%,0); opacity: .5; } to { transform: translate3d(2%,-2%,0); opacity: .95; } }
+.vf-shell[data-still="true"] .vf-sigil-sky *, .vf-sigil-sky[data-rest="true"] * { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .vf-shell:not([data-motion="play"]) .vf-sigil-sky * { animation: none; }
+}
+@media (max-width: 640px) {
+  .vf-sigil-sky .vf-sigil--gold { right: -5.75rem; top: 5%; width: 15rem; }
+  .vf-sigil-sky .vf-sigil--mint { left: -5.1rem; bottom: 8%; width: 12.5rem; }
+}

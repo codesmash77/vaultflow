@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { WoodlandSigils } from './WoodlandSigils';
 const lights = [[7,28,2,17],[13,65,3,19],[22,43,2,15],[34,83,2,21],[42,30,2,24],[54,61,3,19],[63,80,2,17],[69,40,2,21],[77,68,3,23],[85,31,2,19],[91,56,3,16],[95,75,2,24]];
 export function WoodlandBackdrop() {
   return <div className="vf-landscape" aria-hidden="true">
@@ -24,6 +25,7 @@ export function WoodlandBackdrop() {
       <path fill="var(--vf-near-meadow,#102822)" d="M0 701Q132 651 246 758Q434 853 730 900H0ZM1440 682Q1279 695 1164 798Q1011 871 911 900H1440Z"/>
       <g fill="var(--vf-pines,#19362b)" opacity=".78"><path d="M63 758l50-155 51 155-42-21v54h-16v-55zM142 764l33-109 35 109-28-13v42h-12v-42z"/><path d="M1226 769l46-148 49 148-40-16v51h-16v-50zM1302 745l65-192 66 192-54-20v66h-19v-65z"/></g>
     </svg>
+    <WoodlandSigils />
     {lights.map(([x,y,size,duration],i) => <i key={x} className="vf-mote" style={{ left: x+'%', top: y+'%', width:size, height:size, '--vf-duration':duration+'s', '--vf-delay':'-'+(i*2.6)+'s' } as CSSProperties}/>)}
   </div>;
 }
