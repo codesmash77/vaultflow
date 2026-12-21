@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import App from '@/App';
-import { loadLocalSnapshot, loadOutbox } from '@/lib/offline-db';
+import { loadLocalSnapshot, loadOutbox, saveLocalSnapshot } from '@/lib/offline-db';
+import { createEmptySnapshot } from '@/lib/seed';
+import { writeVaultPreferences } from '@/lib/preferences';
 
 vi.mock('@/lib/mode', () => ({ PORTFOLIO_MODE: true }));
 
@@ -69,6 +71,9 @@ it('lets a user pause and resume ambient movement', () => {
 });
 
 it('remembers skipped hints but keeps all seven Help topics available', async () => {
+  await saveLocalSnapshot(createEmptySnapshot());
+  writeVaultPreferences({ view: 'overview' });
+  localStorage.removeItem('vaultflow-guide:v1');
   const first = render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Skip hints' }));
   expect(screen.queryByRole('button', { name: 'Quick guide' })).not.toBeInTheDocument();
