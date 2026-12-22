@@ -1,4 +1,5 @@
 import { readVaultPreferences, writeVaultPreferences, type VaultView } from '@/lib/preferences';
+import { FloatingScrollTools, canLeaveView } from '@/components/dashboard/FloatingScrollTools';
 import { LedgerColophon } from '@/components/dashboard/LedgerColophon';
 import { UpdateCenter } from '@/components/dashboard/UpdateCenter';
 import { hasDismissedVaultGuide, markVaultGuideSeen, VaultGuideDialog, VaultGuideNudge } from '@/components/dashboard/VaultGuide';
@@ -53,9 +54,19 @@ class ViewLoadBoundary extends Component<{children:ReactNode}, {failed:boolean}>
 
 export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {}) {
   const [activeTab, chooseActiveTab] = useState<VaultView>(() => readVaultPreferences().view);
+  const [returnOverview, setReturnOverview] = useState(false);
+  const overviewScroll = useRef(0);
   const setActiveTab = (view: VaultView) => {
-    chooseActiveTab(view);
-    writeVaultPreferences({ view });
+    if(view===activeTab){setReturnOverview(false);return;}
+    setReturnOverview(false); chooseActiveTab(view); writeVaultPreferences({ view });
+    if(window.scrollY!==0)window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+  const openAccountsFromOverview = () => {
+    overviewScroll.current=window.scrollY; setActiveTab('accounts'); setReturnOverview(true);
+  };
+  const returnToOverview = () => {
+    if(!returnOverview||activeTab!=='accounts'||!canLeaveView())return;
+    setActiveTab('overview'); requestAnimationFrame(()=>{window.scrollTo({top:overviewScroll.current,behavior:'instant'});document.querySelector<HTMLButtonElement>('.vf-brand-home')?.focus({preventScroll:true});});
   };
   const periodView = activeTab === 'overview' || activeTab === 'budgets' ? activeTab : null;
   const {
@@ -236,7 +247,7 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
               summary={monthlySummary}
               onEditTransaction={openEditTx}
               onOpenCreateTx={openCreateTx}
-              onGoToAccounts={() => setActiveTab('accounts')}
+              onGoToAccounts={openAccountsFromOverview}
               guideHint={!guideSeen && <VaultGuideNudge onOpen={() => openGuide(true)} onSkip={() => {
                 dismissGuideHint();
                 focusLogButton();
@@ -295,6 +306,7 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
       </div>
 
       <FloatingDock items={dockItems} />
+      <FloatingScrollTools back={returnOverview&&activeTab==='accounts' ? returnToOverview : undefined} reduced={ambient.still} />
 
       <TransactionDialog
         open={txDialogOpen}
