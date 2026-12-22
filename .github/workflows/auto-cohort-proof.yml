@@ -1,0 +1,35 @@
+name: VaultFlow verified automatic 4-cohort financial browser proof
+on:
+  push:
+    branches: [auto-cohort-proof]
+permissions:
+  contents: read
+jobs:
+  synthetic-finance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm test -- --testTimeout=15000
+      - run: node scripts/fetch-auto-predecessor.mjs
+      - run: |
+          npm run build:portfolio
+          cp -a dist /tmp/vf-auto-b
+          node scripts/prepare-cohort-base.mjs /tmp/vf-auto-b/sw.js
+          printf '\n// synthetic verified automatic fixture C\n' >> public/theme-init.js
+          npm run build:portfolio
+          cp -a dist /tmp/vf-auto-c
+          node scripts/prepare-cohort-base.mjs /tmp/vf-auto-c/sw.js
+          printf '\n// synthetic verified automatic fixture D\n' >> public/theme-init.js
+          npm run build:portfolio
+          cp -a dist /tmp/vf-auto-d
+      - run: npm install --prefix /tmp/vf-context-browser playwright
+      - run: /tmp/vf-context-browser/node_modules/.bin/playwright install --with-deps chromium
+      - run: BROWSER_PACKAGE=/tmp/vf-context-browser/package.json PLAYWRIGHT_PACKAGE=playwright node scripts/auto-multi-browser.cjs

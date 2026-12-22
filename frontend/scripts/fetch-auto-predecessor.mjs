@@ -1,0 +1,8 @@
+import fs from 'node:fs/promises';import path from 'node:path';import crypto from 'node:crypto';
+const manifest=JSON.parse(await fs.readFile('cohort-base.json','utf8')),base='https://vaultflow-ledger.netlify.app',dir='/tmp/vf-auto-a';
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+const sw=Buffer.from(await (await fetch(base+'/sw.js',{cache:'no-store'})).arrayBuffer());
+if(sha(sw)!=='b5267381e1a911f4d64f3f5f2b084d6bfbe26283958b65a3512694edc326eed4')throw Error('Public predecessor changed');
+await fs.mkdir(dir,{recursive:true});await fs.writeFile(dir+'/sw.js',sw);
+for(const p of manifest.shell){if(!/^\/[A-Za-z0-9._/-]+$/.test(p)||p.includes('..'))throw Error('Path invalid');const response=await fetch(base+p,{cache:'no-store'});if(!response.ok)throw Error('Missing predecessor path '+p);let bytes=Buffer.from(await response.arrayBuffer());if(p.endsWith('.html')){const text=bytes.toString('utf8');bytes=Buffer.from(text.replace(/^<!-- This site is hosted on Netlify\. Anyone can build and deploy a site\n     like this one for free: https:\/\/netlify\.new\/\?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\n     Netlify hosting facts for this site: static\/SSR served via Netlify Edge\. -->\n/m,''));}if('sha256-'+crypto.createHash('sha256').update(bytes).digest('base64')!==manifest.integrity[p])throw Error('Predecessor bytes changed '+p);const to=path.join(dir,p.slice(1));await fs.mkdir(path.dirname(to),{recursive:true});await fs.writeFile(to,bytes);}
+console.log('Exact verified predecessor',manifest.build,manifest.shell.length,'public shell files');
