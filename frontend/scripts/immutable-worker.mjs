@@ -1,0 +1,25 @@
+import {readFile,writeFile,readdir,rm} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {join} from 'node:path';
+const prefix='dist',index=await readFile(join(prefix,'index.html'),'utf8');
+const id=index.match(/<meta name="vaultflow-build" content="([a-f0-9]{12})"/)?.[1];
+if(!id)throw Error('Missing app build identity in emitted HTML');
+const prior=JSON.parse(await readFile('cohort-base.json','utf8'));
+if(prior.build!==null&&(!/^[a-f0-9]{12}$/.test(prior.build)||prior.staleGuards!==true||!prior.shell.includes('/index.html')||!prior.shell.every(p=>/^sha256-[A-Za-z0-9+/=]{44}$/.test(prior.integrity[p]||''))))throw Error('Invalid exact predecessor');
+if(prior.build===id)throw Error('Previous and current releases must differ');
+if(prior.build===null&&(prior.staleGuards!==false||prior.shell.length!==0||Object.keys(prior.integrity).length!==0))throw Error('Invalid baseline marker');
+const paths=[];
+async function walk(dir,rel=''){
+ for(const child of (await readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name))){
+  const name=rel+child.name;
+  if(child.isDirectory())await walk(join(dir,child.name),name+'/');
+  else if(child.isFile()&&/\.(?:html|js|css|svg|png|woff2|webmanifest)$/.test(name)&&!/^sw\.js$|^workbox-.*\.js$|^(?:safe-update-worker|retire-private-cache)\.js$/.test(name))paths.push('/'+name);
+ }
+}
+await walk(prefix);
+if(!paths.includes('/index.html')||!paths.includes('/manifest.webmanifest')||!paths.some(p=>/^\/assets\/index-.*\.js$/.test(p)))throw Error('Incomplete immutable app shell');
+const digests=Object.fromEntries(await Promise.all(paths.map(async p=>[p,'sha256-'+createHash('sha256').update(await readFile(join(prefix,p.slice(1)))).digest('base64')])));
+const source=await readFile('scripts/immutable-worker.template.js','utf8');
+await writeFile(join(prefix,'sw.js'),source.replace("BUILD_ID",id).replace('__SHELL_ASSETS__',JSON.stringify(paths)).replace('__SHELL_INTEGRITY__',JSON.stringify(digests)).replace('__COHORT_BASE__',JSON.stringify(prior)));
+for(const f of await readdir(prefix))if(/^workbox-.*\.js$/.test(f))await rm(join(prefix,f));
+console.log('Immutable VaultFlow worker',id,'with',paths.length,'verified static paths. Prior compatible:',prior.build||'none (natural baseline)');

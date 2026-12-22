@@ -68,7 +68,9 @@ Built by [codesmash77](https://github.com/codesmash77).
 
 ### Updating the installed app
 
-A new build waits while any VaultFlow tab or installed window is open. Finish and save your edits, close every VaultFlow window, and reopen. Do not clear browser data: it contains your ledger.
+The first update from the older Workbox-based app must activate normally: finish/save your edits, close every VaultFlow tab and installed window, and reopen. Do not clear browser data: it contains your ledger.
+
+The new immutable-shell service worker verifies the SHA-256 of each static app asset and never caches API/ledger records. Future updates can offer **Force update this tab** only when the installed and waiting workers prove the exact compatible predecessor and both cached packages validate. Explicit consent and the ledger freshness/form guards are required. Only the consenting tab reloads; older open tabs retain their verified package. If an earlier forced cohort or uncontrolled legacy window remains open, a package is incomplete, or the predecessor is not exactly compatible, the app refuses force and retains normal close-and-reopen installation. No update clears IndexedDB, localStorage, or unrelated caches.
 
 The browser-only ledger blocks a save, restore, or reset if an open tab
 has an outdated copy. Use the newest tab to export a backup, then reload
