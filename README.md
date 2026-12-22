@@ -62,6 +62,10 @@ Built by [codesmash77](https://github.com/codesmash77).
 
 **Soundtrack:** *Runeglass* is an original 16-bar ambient synth score. The Appearance and sound menu plays it on demand. All voices are synthesized locally; there are no audio downloads, samples or autoplay.
 
+**Typography:** Lora supplies the calm, book-like section headings, and Source Sans 3 keeps controls, transaction labels and tabular financial values sharply legible. Both are OFL-licensed fonts stored with the app; no external font request is made at runtime. License and provenance files are in `frontend/public/fonts/`.
+
+**Touch navigation:** All five dock labels stay visible on phones. Swipe the month selector left/right to change that view’s month, or use the 44 px previous/next controls and month/year picker. Vertical scrolling and gestures elsewhere remain native; the VaultFlow wordmark returns to Overview.
+
 ### Updating the installed app
 
 A new build waits while any VaultFlow tab or installed window is open. Finish and save your edits, close every VaultFlow window, and reopen. Do not clear browser data: it contains your ledger.

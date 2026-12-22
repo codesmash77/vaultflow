@@ -6,7 +6,7 @@
 .vf-mote { position:absolute; border-radius:100%; background:#f1d291; box-shadow:0 0 9px #e7bf776b; opacity:.38; animation:vf-drift var(--vf-duration) var(--vf-delay) ease-in-out infinite; }
 .vf-mote:nth-of-type(3n) { background:#cfe7a8; }
 .vf-shell .vf-masthead { padding:.85rem 1rem; border:1px solid #9abc9a31; border-radius:1rem; background:#11201bed; box-shadow:0 14px 40px #04090748,inset 0 1px #e6f1d80b; }
-.vf-wordmark { font-family:Georgia,'Times New Roman',serif; font-size:clamp(1.55rem,4vw,2rem); font-weight:600; letter-spacing:-.04em; color:#f5f2dd; }
+.vf-wordmark { font-family:var(--vf-display-font); font-size:clamp(1.55rem,4vw,2rem); font-weight:600; letter-spacing:-.036em; color:#f5f2dd; }
 .vf-mark { display:block; flex-shrink:0; width:2.85rem; height:2.85rem; }
 .vf-mark-flame { animation:vf-flame 4.8s ease-in-out infinite; transform-origin:32px 22px; }
 .vf-mark-spark { animation:vf-spark 4.8s ease-in-out infinite; }
@@ -153,3 +153,10 @@ html[data-vf-theme='light'] .vf-legal-body a { color:#3e6043; }
   .vf-dock-item{flex-direction:column;gap:.24rem;padding:.42rem .1rem;min-height:53px;min-width:44px;}
   .vf-dock-label{display:block;font-size:.68rem;line-height:1.15;text-align:center;white-space:normal;overflow-wrap:normal;}
 }
+
+
+/* The ledger uses a humanist text face and quiet book-like section headings.
+   Numbers, controls and small metadata retain the high-legibility text face. */
+.vf-shell main h2,.vf-shell main .vf-card-heading{font-family:var(--vf-display-font);font-weight:600;letter-spacing:-.018em;line-height:1.32;}
+.vf-shell .vf-footer h2,.vf-shell .vf-footer h3{font-family:var(--vf-display-font);}
+.vf-shell .vf-dock-label{font-weight:600;letter-spacing:.005em;}

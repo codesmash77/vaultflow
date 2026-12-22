@@ -1,0 +1,10 @@
+VaultFlow self-hosted typography (downloaded 2026-12-22)
+Lora, Copyright 2011 The Lora Project Authors, SIL OFL-1.1; official Google Fonts files:
+https://fonts.gstatic.com/s/lora/v37/0QIvMX1D_JOuMwr7Iw.woff2 (Latin)
+https://fonts.gstatic.com/s/lora/v37/0QIvMX1D_JOuMwT7I-NP.woff2 (Latin extended)
+License: https://github.com/google/fonts/blob/main/ofl/lora/OFL.txt
+Source Sans 3, Copyright 2010-2024 Adobe, SIL OFL-1.1; official Google Fonts files:
+https://fonts.gstatic.com/s/sourcesans3/v20/nwpStKy2OAdR1K-IwhWudF-R3w8aZQ.woff2 (Latin)
+https://fonts.gstatic.com/s/sourcesans3/v20/nwpStKy2OAdR1K-IwhWudF-R3wEaZfrc.woff2 (Latin extended)
+License: https://github.com/adobe-fonts/source-sans/blob/release/LICENSE.md
+Files unmodified. No external font requests at run time.
