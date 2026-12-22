@@ -28,4 +28,5 @@ jobs:
           for i in 1 2 3 4 5; do curl --fail --silent http://127.0.0.1:8846/ >/dev/null && break; sleep 1; done
           BROWSER_PACKAGE=/tmp/vf-context-browser/package.json PLAYWRIGHT_PACKAGE=playwright node scripts/context-scroll.cjs
           BROWSER_PACKAGE=/tmp/vf-context-browser/package.json PLAYWRIGHT_PACKAGE=playwright node scripts/touch-navigation.cjs
-      - run: OLD_DIST=/tmp/vf-context-old NEW_DIST=dist BROWSER_PACKAGE=/tmp/vf-context-browser/package.json PLAYWRIGHT_PACKAGE=playwright node scripts/context-force.cjs
+      - if: always()
+        run: OLD_DIST=/tmp/vf-context-old NEW_DIST=dist BROWSER_PACKAGE=/tmp/vf-context-browser/package.json PLAYWRIGHT_PACKAGE=playwright node scripts/context-force.cjs
