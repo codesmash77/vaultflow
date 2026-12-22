@@ -12,7 +12,7 @@ await nav('Overview');await p.getByRole('button',{name:/Log Transaction/}).click
 await p.locator('.recharts-wrapper').first().waitFor();a.ok((await chartLoads()).length>0);
 const slider=p.getByRole('slider',{name:'Inspect day in pacing tracker'});await slider.waitFor();await slider.focus();await slider.press('ArrowRight');a.ok((await slider.getAttribute('aria-valuetext')).includes('2026') || (await slider.getAttribute('aria-valuetext')).includes('pace'));await p.locator('.vf-simple-tracker-detail').waitFor();a.ok((await p.locator('.vf-simple-tracker-detail').textContent()).includes('$'));
 console.log('390px populated overview loads actual charts; keyboard pacing detail works');
-await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
+await p.evaluate(()=>navigator.serviceWorker.ready);if(!await p.evaluate(()=>Boolean(navigator.serviceWorker.controller)))await p.reload();await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
 await ctx.setOffline(true);await p.reload();await p.getByText('Synthetic expense',{exact:true}).waitFor();await p.locator('.recharts-wrapper').first().waitFor();await nav('Accounts');await bars.getByText('Synthetic account (Checking)',{exact:true}).waitFor();await nav('Goals & Bills');await progress.waitFor();a.equal(await progress.getAttribute('aria-valuenow'),'50');a.deepEqual(errors,[]);
 console.log('offline refresh retains ledger and simple/native and actual chart views');await ctx.close();
 }finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1});
