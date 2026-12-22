@@ -1,9 +1,20 @@
+import { createHash } from 'node:crypto';
+import { readdirSync,readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
 
+
+const hash=createHash('sha256');
+const hashFile=(file: string)=>{hash.update(file);hash.update(readFileSync(file));};
+const hashDir=(dir: string)=>{for(const entry of readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){const file=join(dir,entry.name);if(entry.isDirectory())hashDir(file);else if(entry.isFile())hashFile(file);}};
+hashDir('src');hashDir('public');hashFile('index.html');hashFile('vite.config.ts');
+const release=hash.digest('hex').slice(0,12);
+
 export default defineConfig({
+  define:{__PERSONAL_RELEASE__:JSON.stringify(release)},
   plugins: [
     react(),
     VitePWA({
@@ -31,7 +42,7 @@ export default defineConfig({
         clientsClaim: false,
         runtimeCaching: [],
         navigateFallbackDenylist: [/^\/api(?:\/|$)/],
-        importScripts: ['/retire-private-cache.js'],
+        importScripts: ['/retire-private-cache.js','/safe-update-worker.js'],
       },
     }),
   ],

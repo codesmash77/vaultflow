@@ -1,5 +1,6 @@
 import { readVaultPreferences, writeVaultPreferences, type VaultView } from '@/lib/preferences';
 import { LedgerColophon } from '@/components/dashboard/LedgerColophon';
+import { UpdateCenter } from '@/components/dashboard/UpdateCenter';
 import { hasDismissedVaultGuide, markVaultGuideSeen, VaultGuideDialog, VaultGuideNudge } from '@/components/dashboard/VaultGuide';
 import { AppearanceMenu } from '@/components/aceternity/AppearanceMenu';
 import { MonthNavigator } from '@/components/dashboard/MonthNavigator';
@@ -183,9 +184,11 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
         </header>
         {staleSnapshot && <div className="vf-stale-panel"><p role="alert">Another tab updated this ledger. Your current view and edits have not been replaced.</p><button type="button" onClick={() => { if (window.confirm("Reload this tab and discard any unsaved form changes? Saved ledger changes are kept.")) window.location.reload(); }}>Reload ledger</button></div>}
         {writeIssue && <p role="alert" className="vf-footer">{writeIssue}</p>}
-        {updateWaiting && <p role="status" className="vf-footer">
-          A VaultFlow update is ready. Finish and save your edits, then close all VaultFlow tabs and installed windows before reopening. Keep your browser data.
-        </p>}
+        <div className="vf-update-strip"><UpdateCenter triggerClass="vf-update-trigger" availableHint={updateWaiting} beforeReload={async()=>{
+          if(!ledgerReady||staleSnapshot||writeIssue||pendingCount>0||syncStatus==='syncing')throw new Error('Resolve current ledger or save issues before updating.');
+          if(txDialogOpen||csvOpen||guideOpen||document.querySelector('[role="dialog"][data-state="open"]'))throw new Error('Finish or close the open form before updating.');
+          await checkFreshExport(snapshot);
+        }} /></div>
         {(periodView || !PORTFOLIO_MODE) && <div className="vf-period-toolbar" role="group" aria-label={periodView ? "Ledger period" : "Ledger utilities"}>
           {periodView && <MonthNavigator key={periodView} year={selectedYear} month={selectedMonth} onStep={stepMonth} onSelect={selectMonth} />}
           <div className="flex items-center gap-2">
