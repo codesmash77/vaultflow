@@ -19,7 +19,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build:portfolio
-      - run: npm install --prefix /tmp/vf-touch-browser --no-save --ignore-scripts playwright@1.58.2
+      - run: npm install --prefix /tmp/vf-touch-browser --no-save --ignore-scripts playwright@1.66.1
       - run: /tmp/vf-touch-browser/node_modules/.bin/playwright install --with-deps chromium
       - run: |
           python3 -m http.server 8846 --bind 127.0.0.1 --directory dist >/tmp/touch-host.log 2>&1 &
