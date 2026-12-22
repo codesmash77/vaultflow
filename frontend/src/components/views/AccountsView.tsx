@@ -2,7 +2,7 @@ import { assertLedgerBackup, MAX_BACKUP_INPUT_BYTES } from '@/lib/backup';
 import { ConfirmRecordAction, type RecordAction } from '@/components/ui/confirm-record-action';
 import { PORTFOLIO_MODE } from '@/lib/mode';
 import React, { useState } from 'react';
-import { BarList, ChartBoundary } from '@/components/charts/lazy-ledger-charts';
+import { BarList } from '@/components/charts/SimpleVisuals';
 import {
   Download,
   Landmark,
@@ -298,10 +298,10 @@ export function AccountsView({
             {barListData.length === 0 ? (
               <p className="text-xs text-zinc-500">Add an account to view asset distribution.</p>
             ) : (
-              <ChartBoundary height="h-32"><BarList
+              <BarList
                 data={barListData}
                 valueFormatter={(n: number) => `$${n.toLocaleString('en-US')}`}
-              /></ChartBoundary>
+              />
             )}
           </CardContent>
         </Card>

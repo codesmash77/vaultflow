@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import type { Color } from '@tremor/react';
-import { AreaChart, BarList, ChartBoundary, DonutChart, ProgressBar, SparkAreaChart, Tracker } from '@/components/charts/lazy-ledger-charts';
+import { AreaChart, ChartBoundary, DonutChart, SparkAreaChart } from '@/components/charts/lazy-ledger-charts';
+import { BarList, ProgressBar, Tracker, type PaceColor } from '@/components/charts/SimpleVisuals';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -68,11 +68,11 @@ export function OverviewView({
   const dailyLimitDollars =
     summary.total_budget_limit_cents > 0 ? summary.total_budget_limit_cents / 100 / 30 : 120;
 
-  const trackerData: Array<{ color: Color; tooltip: string }> = summary.daily_series
+  const trackerData: Array<{ color: PaceColor; tooltip: string }> = summary.daily_series
     .slice(0, 28)
     .map((pt) => {
       const spendDollars = pt.expense_cents / 100;
-      let color: Color = 'emerald';
+      let color: PaceColor = 'emerald';
       let label = 'Under daily pace';
       if (spendDollars > dailyLimitDollars * 1.5) {
         color = 'rose';
@@ -203,7 +203,7 @@ export function OverviewView({
               <span className="tabular-nums text-zinc-200">{budgetUsedPct}%</span>
             </div>
             {summary.total_budget_limit_cents > 0
-              ? <ChartBoundary height="h-2"><ProgressBar value={budgetUsedPct} color={budgetUsedPct > 90 ? 'rose' : 'cyan'} /></ChartBoundary>
+              ? <ProgressBar value={budgetUsedPct} color={budgetUsedPct > 90 ? 'rose' : 'cyan'} label="Budget utilization" />
               : <div aria-hidden="true" className="h-2 rounded bg-white/10" />}
           </div>
         </CardSpotlight>
@@ -292,10 +292,10 @@ export function OverviewView({
                     `$${Intl.NumberFormat('en-US', { minimumFractionDigits: 2 }).format(number)}`
                   }
                 /></ChartBoundary>
-                <ChartBoundary height="h-32"><BarList
+                <BarList
                   data={barListData}
                   valueFormatter={(number: number) => `$${number.toFixed(0)}`}
-                /></ChartBoundary>
+                />
               </>
             )}
           </CardContent>
@@ -310,7 +310,7 @@ export function OverviewView({
             <CardDescription>Daily spend vs target envelope pace</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {hasCashflow ? <ChartBoundary height="h-6"><Tracker data={trackerData} className="mt-2" /></ChartBoundary> : null}
+            {hasCashflow ? <Tracker data={trackerData} className="mt-2" /> : null}
             <div className="flex items-center justify-between text-[11px] text-zinc-400">
               <span className="flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" /> On pace
