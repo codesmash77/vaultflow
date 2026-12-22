@@ -1,0 +1,24 @@
+name: VaultFlow exact edge injected immutable force verify
+on:
+  push:
+    branches: [context-scroll-force-check]
+permissions:
+  contents: read
+jobs:
+  actual-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run build:portfolio
+      - run: node scripts/fetch-context-predecessor.mjs
+      - run: npm install --prefix /tmp/vf-context-browser playwright
+      - run: /tmp/vf-context-browser/node_modules/.bin/playwright install --with-deps chromium
+      - run: OLD_DIST=/tmp/vf-context-old NEW_DIST=dist BROWSER_PACKAGE=/tmp/vf-context-browser/package.json PLAYWRIGHT_PACKAGE=playwright node scripts/context-force.cjs
