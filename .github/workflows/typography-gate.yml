@@ -1,0 +1,34 @@
+name: Verify VaultFlow woodland typography
+on:
+  push:
+    branches: [verify/vaultflow-typography-20261222]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build:portfolio
+      - run: npm install --prefix /tmp/vf-type-browser --no-save --ignore-scripts playwright@1.66.1
+      - run: /tmp/vf-type-browser/node_modules/.bin/playwright install --with-deps chromium
+      - run: |
+          mkdir -p /tmp/vf-type-shots
+          python3 -m http.server 8846 --bind 127.0.0.1 --directory dist >/tmp/type-host.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID"' EXIT
+          sleep 2
+          BROWSER_PACKAGE=/tmp/vf-type-browser/package.json PLAYWRIGHT_PACKAGE=playwright SHOTS=/tmp/vf-type-shots node scripts/typography.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vaultflow-typography-synthetic-previews
+          path: /tmp/vf-type-shots
