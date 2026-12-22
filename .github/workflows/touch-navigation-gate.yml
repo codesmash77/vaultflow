@@ -1,0 +1,29 @@
+name: Verify VaultFlow touch navigation
+on:
+  push:
+    branches: [verify/vaultflow-touch-20261222]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build:portfolio
+      - run: npm install --prefix /tmp/vf-touch-browser --no-save --ignore-scripts playwright@1.58.2
+      - run: /tmp/vf-touch-browser/node_modules/.bin/playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8846 --bind 127.0.0.1 --directory dist >/tmp/touch-host.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID"' EXIT
+          sleep 2
+          BROWSER_PACKAGE=/tmp/vf-touch-browser/package.json PLAYWRIGHT_PACKAGE=playwright node scripts/touch-navigation.cjs
