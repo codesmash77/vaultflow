@@ -1,0 +1,31 @@
+name: VaultFlow contextual navigation + exact immutable force proof
+on:
+  push:
+    branches: [context-scroll-proof]
+permissions:
+  contents: read
+jobs:
+  actual-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm test -- --testTimeout=15000
+      - run: npm run build:portfolio
+      - run: node scripts/fetch-context-predecessor.mjs
+      - run: npm install --prefix /tmp/vf-context-browser playwright
+      - run: /tmp/vf-context-browser/node_modules/.bin/playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8846 --bind 127.0.0.1 -d dist >/tmp/vf-context-server.log 2>&1 &
+          trap 'kill $!' EXIT
+          for i in 1 2 3 4 5; do curl --fail --silent http://127.0.0.1:8846/ >/dev/null && break; sleep 1; done
+          BROWSER_PACKAGE=/tmp/vf-context-browser/package.json PLAYWRIGHT_PACKAGE=playwright node scripts/context-scroll.cjs
+          BROWSER_PACKAGE=/tmp/vf-context-browser/package.json PLAYWRIGHT_PACKAGE=playwright node scripts/touch-navigation.cjs
+      - run: OLD_DIST=/tmp/vf-context-old NEW_DIST=dist BROWSER_PACKAGE=/tmp/vf-context-browser/package.json PLAYWRIGHT_PACKAGE=playwright node scripts/context-force.cjs
