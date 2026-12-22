@@ -12,9 +12,23 @@ const validId=id=>typeof id==='string'&&id.length>0&&id.length<=160;
 const validBuild=id=>typeof id==='string'&&/^[a-f0-9]{12}$/.test(id);
 async function digest(bytes){const out=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));return 'sha256-'+btoa(String.fromCharCode(...out));}
 async function fingerprint(response){if(!response||!response.ok)return null;const bytes=await response.clone().arrayBuffer();if(bytes.byteLength>32*1024*1024)return null;return digest(bytes);}
+// Netlify currently inserts a single, exact hosting-attribution comment in
+// delivered HTML. This is the only allowed transformation: remove that literal
+// shape once, then require the original build SHA. All other bytes and all
+// non-HTML SRI checks remain exact. No generalized comment stripping.
+const HOST_ATTRIBUTION=/^<!-- This site is hosted on Netlify\. Anyone can build and deploy a site\n     like this one for free: https:\/\/netlify\.new\/\?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\n     Netlify hosting facts for this site: static\/SSR served via Netlify Edge\. -->\n/m;
 async function verified(path){
- const response=await fetch(new Request(path,{cache:'reload',credentials:'omit',redirect:'error',integrity:INTEGRITY[path]}));
- if(await fingerprint(response)!==INTEGRITY[path])throw Error('Static asset integrity mismatch: '+path);return response;
+ const html=path.endsWith('.html');
+ const response=await fetch(new Request(path,{cache:'reload',credentials:'omit',redirect:'error',...(html?{}:{integrity:INTEGRITY[path]})}));
+ if(await fingerprint(response)===INTEGRITY[path])return response;
+ if(html&&response.ok){
+  const bytes=await response.clone().arrayBuffer();if(bytes.byteLength>1024*1024)throw Error('Static HTML exceeds integrity budget');
+  const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes),normalized=text.replace(HOST_ATTRIBUTION,'');
+  if(normalized!==text){const verifiedBytes=new TextEncoder().encode(normalized);
+   if(await digest(verifiedBytes)===INTEGRITY[path]){const headers=new Headers(response.headers);for(const key of ['content-length','content-encoding','etag','last-modified'])headers.delete(key);return new Response(verifiedBytes,{status:response.status,statusText:response.statusText,headers});}
+  }
+ }
+ throw Error('Static asset integrity mismatch: '+path);
 }
 async function readCohort(){
  const cache=await caches.open(CACHE),response=await cache.match(COHORT_STATE);if(!response)return null;
