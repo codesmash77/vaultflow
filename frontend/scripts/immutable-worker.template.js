@@ -97,8 +97,9 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
  try{if(await readCohort())return;}catch{return;}
  const keys=await caches.keys(),previous=keys.filter(k=>k.startsWith(FAMILY)&&k!==CACHE);
  for(const key of previous)await caches.delete(key);
- // First-time install only: old Workbox-controlled pages must close naturally.
- if(!previous.length&&!keys.some(k=>k.startsWith('workbox-precache-')))await self.clients.claim();
+ // Do not claim even initially: an uncontrolled legacy document might
+ // still be using older bundle URLs after a browser cache eviction. The
+ // next normal navigation will be controlled by this verified generation.
 })()));
 self.addEventListener('fetch',e=>{
  const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin||/^\/api(?:\/|$)/.test(u.pathname))return;
