@@ -1,0 +1,30 @@
+name: Verify lightweight chart browser candidate
+on:
+  push:
+    branches: [verify-lightweight-ledger-visuals]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run build:portfolio
+      - run: npm install --no-save --package-lock=false playwright@1.66.1
+      - run: npx playwright install --with-deps chromium
+      - name: Synthetic browser regressions
+        run: |
+          python3 -m http.server 8846 --bind 127.0.0.1 --directory dist &
+          server=$!
+          trap 'kill $server || true' EXIT
+          sleep 2
+          node scripts/stale-advisory.cjs
+          node scripts/lightweight-visuals.cjs
