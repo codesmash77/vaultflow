@@ -1,8 +1,13 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { MAX_LEDGER_YEAR, MIN_LEDGER_YEAR, MONTH_NAMES, isLedgerPeriod, todayLedgerPeriod } from '@/lib/calendar';
+
+export function calendarSwipeDirection(dx:number,dy:number,elapsed:number): -1|1|null {
+  if(!Number.isFinite(dx)||!Number.isFinite(dy)||!Number.isFinite(elapsed)||elapsed<0||elapsed>750||Math.abs(dx)<48||Math.abs(dx)<Math.abs(dy)*1.7) return null;
+  return dx<0 ? 1 : -1;
+}
 
 interface MonthNavigatorProps {
   year: number;
@@ -17,6 +22,22 @@ export function MonthNavigator({ year, month, onStep, onSelect }: MonthNavigator
   const shell = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const monthInput = useRef<HTMLSelectElement>(null);
+  const swipe = useRef<{id:number;x:number;y:number;t:number}|null>(null);
+  const suppressTapUntil = useRef(0);
+  function startSwipe(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (open || event.pointerType !== 'touch' || !event.isPrimary) return;
+    swipe.current = {id:event.pointerId,x:event.clientX,y:event.clientY,t:performance.now()};
+  }
+  function finishSwipe(event: ReactPointerEvent<HTMLButtonElement>) {
+    const start=swipe.current; swipe.current=null;
+    if (!start || start.id!==event.pointerId || open) return;
+    const delta=calendarSwipeDirection(event.clientX-start.x,event.clientY-start.y,performance.now()-start.t);
+    if (delta===null) return;
+    // A recognized gesture cannot also open the month picker via synthesized click.
+    suppressTapUntil.current=performance.now()+550;
+    if (delta<0 && year===MIN_LEDGER_YEAR && month===1 || delta>0 && year===MAX_LEDGER_YEAR && month===12) return;
+    onStep(delta);
+  }
   useEffect(() => {
     if (!open) return;
     monthInput.current?.focus();
@@ -55,13 +76,15 @@ export function MonthNavigator({ year, month, onStep, onSelect }: MonthNavigator
     <div ref={shell} className="vf-period-anchor relative inline-flex min-w-0 items-center rounded-full border border-white/10 bg-zinc-900/80 px-1 py-0.5">
       <Button
         type="button" size="icon" variant="ghost" aria-label="Previous month"
-        className="h-10 w-10 shrink-0 rounded-full" disabled={year === MIN_LEDGER_YEAR && month === 1}
+        className="h-11 w-11 shrink-0 rounded-full" disabled={year === MIN_LEDGER_YEAR && month === 1}
         onClick={() => onStep(-1)}
       ><ChevronLeft className="h-4 w-4" aria-hidden="true" /></Button>
       <Button ref={trigger} type="button" variant="ghost" aria-label={'Choose month and year; showing ' + currentLabel}
         aria-controls={open ? id : undefined} aria-expanded={open} aria-haspopup="dialog"
-        className="h-10 min-w-[7.25rem] rounded-full px-2 text-xs font-semibold" title="Jump to month and year"
-        onClick={() => {
+        className="vf-month-swipe h-11 min-w-[7.25rem] rounded-full px-2 text-xs font-semibold" title="Jump to month/year or swipe left/right on touch"
+        onPointerDown={startSwipe} onPointerUp={finishSwipe} onPointerCancel={() => {swipe.current=null;}}
+        onClick={(event) => {
+          if(event.detail>0&&performance.now()<suppressTapUntil.current){event.preventDefault();return;}
           if (!open) { setDraftYear(String(year)); setDraftMonth(month); }
           setOpen(!open);
         }}>
@@ -110,7 +133,7 @@ export function MonthNavigator({ year, month, onStep, onSelect }: MonthNavigator
       </section>}
       <Button
         type="button" size="icon" variant="ghost" aria-label="Next month"
-        className="h-10 w-10 shrink-0 rounded-full" disabled={year === MAX_LEDGER_YEAR && month === 12}
+        className="h-11 w-11 shrink-0 rounded-full" disabled={year === MAX_LEDGER_YEAR && month === 12}
         onClick={() => onStep(1)}
       ><ChevronRight className="h-4 w-4" aria-hidden="true" /></Button>
     </div>

@@ -167,12 +167,12 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
   return (
     <div className="vf-shell" data-still={ambient.still} data-motion={ambient.motion}><WoodlandBackdrop /><WoodlandGlimmers />
 
-      <div className="mx-auto max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-8">
+      <div className="vf-workspace mx-auto max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-8">
         <header className="vf-masthead vf-main-header">
-          <div className="vf-brand">
+          <h1 className="vf-brand-heading"><button type="button" className="vf-brand vf-brand-home" aria-label="VaultFlow home: overview" onClick={() => setActiveTab('overview')}>
             <WoodlandMark />
-            <h1 className="vf-wordmark">VaultFlow</h1>
-          </div>
+            <span className="vf-wordmark">VaultFlow</span>
+          </button></h1>
           <div className="vf-primary-actions">
             <HoverBorderGradient onClick={openCreateTx} disabled={!ledgerReady} containerClassName="min-h-11 shrink-0" className="vf-primary-log-label">
               <Plus className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />

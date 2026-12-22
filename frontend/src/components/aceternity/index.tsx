@@ -491,7 +491,7 @@ export function FloatingDock({ items, className }: { items: DockItem[]; classNam
     <nav
       aria-label="Primary navigation"
       className={cn(
-        'fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-2xl border border-white/15 bg-zinc-900/90 p-1.5 shadow-2xl shadow-black/60 backdrop-blur-xl',
+        'vf-touch-dock fixed left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-2xl border border-white/15 bg-zinc-900/90 p-1.5 shadow-2xl shadow-black/60 backdrop-blur-xl',
         className
       )}
     >
@@ -505,14 +505,14 @@ export function FloatingDock({ items, className }: { items: DockItem[]; classNam
           whileHover={reducedMotion ? undefined : { y: -2, scale: 1.04 }}
           whileTap={reducedMotion ? undefined : { scale: 0.97 }}
           className={cn(
-            'flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium transition-colors',
+            'vf-dock-item flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium transition-colors',
             item.active
               ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
               : 'text-zinc-400 hover:bg-zinc-800/80 hover:text-zinc-100'
           )}
         >
           {item.icon}
-          <span className="hidden sm:inline">{item.label}</span>
+          <span className="vf-dock-label">{item.label}</span>
         </motion.button>
       ))}
     </nav>

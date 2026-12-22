@@ -137,3 +137,19 @@ html[data-vf-theme='light'] .vf-legal-body a { color:#3e6043; }
 
 .vf-ambient-reset { display:block; margin:.15rem .4rem .4rem 2.95rem; min-height:26px; color:inherit; font-size:.68rem; text-decoration:underline; text-underline-offset:.15em; }
 .vf-ambient-reset:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+
+
+/* Scoped, native touch controls: do not reserve gestures across the ledger or forms. */
+.vf-touch-dock{bottom:calc(.75rem + env(safe-area-inset-bottom,0px));}
+.vf-dock-item{min-height:44px;min-width:44px;justify-content:center;}
+.vf-dock-item:focus-visible,.vf-brand-home:focus-visible{outline:2px solid currentColor;outline-offset:2px;}
+.vf-brand-heading{min-width:0;}
+.vf-brand-home{border:0;background:none;min-height:44px;text-align:left;border-radius:.75rem;}
+.vf-brand-home:hover .vf-wordmark{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.18em;}
+.vf-month-swipe{touch-action:pan-y pinch-zoom;}
+.vf-workspace{padding-bottom:calc(7rem + env(safe-area-inset-bottom,0px));}
+@media(max-width:639px){
+  .vf-touch-dock{width:min(calc(100% - 1rem),29rem);display:grid;grid-template-columns:repeat(5,minmax(44px,1fr));gap:.18rem;padding:.3rem;}
+  .vf-dock-item{flex-direction:column;gap:.24rem;padding:.42rem .1rem;min-height:53px;min-width:44px;}
+  .vf-dock-label{display:block;font-size:.68rem;line-height:1.15;text-align:center;white-space:normal;overflow-wrap:normal;}
+}
