@@ -1,0 +1,48 @@
+name: Verify VaultFlow immutable update safety
+on:
+  push:
+    branches: [verify/vaultflow-immutable-20261222]
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build actual previous Workbox source
+        run: |
+          git checkout --detach 8e974f652c903ea476d40aa2b062f2409037aaef
+          npm ci
+          npm run build:portfolio
+          cp -a dist /tmp/vf-legacy
+          git checkout --detach "$GITHUB_SHA"
+      - name: Build exact immutable compatibility release A
+        run: |
+          npm run build:portfolio
+          cp -a dist /tmp/vf-immutable-a
+      - name: Build verified compatible successor B and run deterministic route gate
+        run: |
+          node scripts/prepare-cohort-base.mjs /tmp/vf-immutable-a/sw.js
+          npm run build:portfolio
+          cp -a dist /tmp/vf-immutable-b
+          OLD_DIST=/tmp/vf-immutable-a NEW_DIST=/tmp/vf-immutable-b node --test scripts/immutable-route.test.mjs
+      - name: Build third compatible successor C
+        run: |
+          node scripts/prepare-cohort-base.mjs /tmp/vf-immutable-b/sw.js
+          npm run build:portfolio
+          cp -a dist /tmp/vf-immutable-c
+      - run: npm install --prefix /tmp/vf-force-browser --no-save --ignore-scripts playwright@1.66.1
+      - run: /tmp/vf-force-browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Real 390 and 1440 multi-tab synthetic financial ledger lifecycle
+        run: BROWSER_PACKAGE=/tmp/vf-force-browser/package.json PLAYWRIGHT_PACKAGE=playwright LEGACY_DIST=/tmp/vf-legacy OLD_DIST=/tmp/vf-immutable-a NEW_DIST=/tmp/vf-immutable-b THIRD_DIST=/tmp/vf-immutable-c node scripts/immutable-force-flow.cjs
