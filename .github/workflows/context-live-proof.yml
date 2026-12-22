@@ -1,0 +1,21 @@
+name: Verify live VaultFlow immutable PWA entry
+on:
+  push:
+    branches: [context-scroll-live-proof]
+permissions:
+  contents: read
+jobs:
+  actual-public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --prefix /tmp/vf-context-browser playwright@1.66.1
+      - run: /tmp/vf-context-browser/node_modules/.bin/playwright install --with-deps chromium
+      - run: BROWSER_PACKAGE=/tmp/vf-context-browser/package.json PLAYWRIGHT_PACKAGE=playwright node scripts/context-live.cjs
