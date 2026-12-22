@@ -319,7 +319,7 @@ export function AccountsView({
                     ...snapshot.settings,
                     default_currency: nextCurrency,
                     updated_at: new Date().toISOString(),
-                  })
+                  }).catch((error: unknown) => setBackupFeedback(error instanceof Error ? error.message : "Could not save settings."))
                 }
               >
                 <SelectTrigger>
@@ -344,7 +344,7 @@ export function AccountsView({
                     ...snapshot.settings,
                     locale,
                     updated_at: new Date().toISOString(),
-                  })
+                  }).catch((error: unknown) => setBackupFeedback(error instanceof Error ? error.message : "Could not save settings."))
                 }
               >
                 <SelectTrigger>
@@ -374,7 +374,7 @@ export function AccountsView({
                       ...snapshot.settings,
                       month_start_day: day,
                       updated_at: new Date().toISOString(),
-                    });
+                    }).catch((error: unknown) => setBackupFeedback(error instanceof Error ? error.message : "Could not save settings."));
                   }
                 }}
                 className="tabular-nums"
@@ -532,9 +532,14 @@ export function AccountsView({
             <Button
               variant="destructive"
               onClick={async () => {
-                await onResetWorkspace();
-                setConfirmResetOpen(false);
-                setBackupFeedback('Local workspace cleared.');
+                try {
+                  await onResetWorkspace();
+                  setConfirmResetOpen(false);
+                  setBackupFeedback('Local workspace cleared.');
+                } catch (error) {
+                  setConfirmResetOpen(false);
+                  setBackupFeedback(error instanceof Error ? error.message : 'Could not reset the workspace.');
+                }
               }}
             >
               Confirm Reset

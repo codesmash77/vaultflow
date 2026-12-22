@@ -61,3 +61,12 @@ The public app does not send transactions to a server. Your records and preferen
 Built by [codesmash77](https://github.com/codesmash77).
 
 **Soundtrack:** *Runeglass* is an original 16-bar ambient synth score. The Appearance and sound menu plays it on demand. All voices are synthesized locally; there are no audio downloads, samples or autoplay.
+
+### Updating the installed app
+
+A new build waits while any VaultFlow tab or installed window is open. Finish and save your edits, close every VaultFlow window, and reopen. Do not clear browser data: it contains your ledger.
+
+The browser-only ledger blocks a save, restore, or reset if an open tab
+has an outdated copy. Use the newest tab to export a backup, then reload
+the older tab and reapply the edit. VaultFlow does not silently merge
+conflicting browser tabs.

@@ -52,3 +52,17 @@ describe('durable ledger and outbox updates', () => {
     expect(await loadLastSyncedAt()).toBeNull();
   });
 });
+
+it('rejects a stale tab atomically before both normal and destructive writes', async () => {
+  const initial = createTestSnapshot();
+  await saveSnapshotAndQueue(initial, [], true);
+  const latest = {...initial, server_time: '2026-10-01T00:00:00Z'};
+  const stale = {...initial, server_time: '2026-11-01T00:00:00Z'};
+  const outcomes = await Promise.allSettled([
+    saveSnapshotAndQueue(latest, [], false, initial),
+    saveSnapshotAndQueue(stale, [], false, initial),
+  ]);
+  expect(outcomes.map(result => result.status)).toEqual(['fulfilled', 'rejected']);
+  await expect(saveSnapshotAndQueue(createEmptySnapshot(), [], true, initial)).rejects.toThrow(/Nothing was overwritten/);
+  expect(await loadLocalSnapshot()).toEqual(latest);
+});

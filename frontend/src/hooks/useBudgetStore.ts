@@ -41,6 +41,9 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
   const { year: selectedYear, month: selectedMonth } = viewPeriods[periodView];
   const [snapshot, setSnapshot] = useState<LedgerSnapshot>(() => createEmptySnapshot(now));
   const snapshotRef = useRef<LedgerSnapshot>(snapshot);
+  const durablePortfolioSnapshot = useRef<LedgerSnapshot | null>(null);
+  const portfolioWriting = useRef(false);
+  const [writeIssue, setWriteIssue] = useState<string | null>(null);
   const hasUserMutatedRef = useRef(false);
   const syncRunningRef = useRef(false);
   const syncRequestedRef = useRef(false);
@@ -118,6 +121,7 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
           setHydrated(true);
           return;
         }
+        durablePortfolioSnapshot.current = local;
         applySnapshot(local ?? createEmptySnapshot());
         setPendingCount(outbox.length);
         setHydrated(true);
@@ -151,9 +155,27 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
     };
   }, [applySnapshot, flushSync]);
 
+  const writePortfolio = useCallback(async (next: LedgerSnapshot, replace = false) => {
+    if (portfolioWriting.current) throw new Error('A VaultFlow save is in progress. Try again shortly.');
+    portfolioWriting.current = true;
+    try {
+      await saveSnapshotAndQueue(next, [], replace, durablePortfolioSnapshot.current);
+      durablePortfolioSnapshot.current = next;
+      applySnapshot(next);
+      setPendingCount(0);
+      setWriteIssue(null);
+    } catch (error) {
+      setWriteIssue(error instanceof Error ? error.message : 'VaultFlow could not save to this browser.');
+      throw error;
+    } finally {
+      portfolioWriting.current = false;
+    }
+  }, [applySnapshot]);
+
   const commitMutations = useCallback(
     async (mutations: SyncMutation[], nextSnapshot: LedgerSnapshot) => {
       hasUserMutatedRef.current = true;
+      if (PORTFOLIO_MODE) return writePortfolio(nextSnapshot);
       const previous = snapshotRef.current;
       applySnapshot(nextSnapshot);
       let pending: number;
@@ -171,7 +193,7 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
         setSyncStatus('offline');
       }
     },
-    [applySnapshot, flushSync]
+    [applySnapshot, flushSync, writePortfolio]
   );
 
   const commitMutation = useCallback(
@@ -421,12 +443,13 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
         ...imported.goals.map((g): SyncMutation => ({ entity: 'UpsertGoal', payload: g })),
         { entity: 'UpdateSettings', payload: imported.settings },
       ];
-      const pending = await saveSnapshotAndQueue(imported, PORTFOLIO_MODE ? [] : mutations, true);
+      if (PORTFOLIO_MODE) return writePortfolio(imported, true);
+      const pending = await saveSnapshotAndQueue(imported, mutations, true);
       applySnapshot(imported);
       setPendingCount(pending);
       if (navigator.onLine) void flushSync();
     },
-    [applySnapshot, flushSync]
+    [applySnapshot, flushSync, writePortfolio]
   );
 
   const resetWorkspace = useCallback(async () => {
@@ -434,11 +457,12 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
     workspaceEpochRef.current += 1;
     syncRequestedRef.current = false;
     const empty = createEmptySnapshot();
+    if (PORTFOLIO_MODE) return writePortfolio(empty, true);
     await saveSnapshotAndQueue(empty, [], true);
     applySnapshot(empty);
     setPendingCount(0);
     setSyncStatus(PORTFOLIO_MODE ? 'local' : 'offline');
-  }, [applySnapshot]);
+  }, [applySnapshot, writePortfolio]);
 
   const selectMonth = useCallback((year: number, month: number) => {
     if (!isLedgerPeriod(year, month)) return;
@@ -464,6 +488,7 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
 
   return {
     snapshot,
+    writeIssue,
     monthlySummary,
     selectedYear,
     selectedMonth,

@@ -81,17 +81,27 @@ export function BudgetsView({
     setLimitInput(cat.monthly_limit_cents === null ? '' : (cat.monthly_limit_cents / 100).toFixed(2));
   };
 
+  const [saveError, setSaveError] = useState('');
+  const saveCategory = async (value: Category) => {
+    setSaveError('');
+    try { await onSaveCategory(value); return true; }
+    catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save this budget.');
+      return false;
+    }
+  };
+
   const handleSaveLimit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCat || !editName.trim()) return;
     const cents = limitInput.trim() ? parseMoneyToCents(limitInput) : null;
     if (limitInput.trim() && (cents === null || cents < 0)) return;
-    await onSaveCategory({
+    if (!await saveCategory({
       ...editingCat,
       name: editName.trim(),
       monthly_limit_cents: editingCat.kind === 'Income' ? null : cents,
       updated_at: new Date().toISOString(),
-    });
+    })) return;
     setEditingCat(null);
   };
 
@@ -102,7 +112,7 @@ export function BudgetsView({
       return;
     }
     const now = new Date().toISOString();
-    await onSaveCategory({
+    if (!await saveCategory({
       id: crypto.randomUUID(),
       name: newCatName.trim(),
       icon: 'tag',
@@ -113,7 +123,7 @@ export function BudgetsView({
       created_at: now,
       updated_at: now,
       deleted_at: null,
-    });
+    })) return;
     setNewCatName('');
     setNewCatLimit('');
     setNewCatKind('Expense');
@@ -122,6 +132,7 @@ export function BudgetsView({
 
   return (
     <div className="space-y-6">
+      {saveError && <p role="alert">{saveError}</p>}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-semibold text-zinc-100">Monthly Budget Envelopes</h2>
@@ -229,7 +240,7 @@ export function BudgetsView({
                   <Switch
                     checked={cat.rollover_enabled}
                     onCheckedChange={(checked) =>
-                      void onSaveCategory({
+                      void saveCategory({
                         ...cat,
                         rollover_enabled: checked,
                         updated_at: new Date().toISOString(),

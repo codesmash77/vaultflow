@@ -82,16 +82,26 @@ export async function loadOutbox(): Promise<OutboxEntry[]> {
  * A saved offline edit must be both visible after restart and eligible for sync.
  * A write that fails midway rolls back both stores.
  */
+export const STALE_LEDGER_MESSAGE =
+  'This ledger changed in another VaultFlow tab. Nothing was overwritten. Back up the latest ledger from the other tab, then reload this tab and reapply your edit.';
+
 export async function saveSnapshotAndQueue(
   snapshot: LedgerSnapshot,
   mutations: SyncMutation[],
-  replaceWorkspace = false
+  replaceWorkspace = false,
+  expectedSnapshot?: LedgerSnapshot | null
 ): Promise<number> {
   const db = await getDb();
   const tx = db.transaction(['state', 'outbox'], 'readwrite');
   const state = tx.objectStore('state');
   const outbox = tx.objectStore('outbox');
   try {
+    if (expectedSnapshot !== undefined) {
+      const stored = await state.get('snapshot');
+      if (JSON.stringify(stored ?? null) !== JSON.stringify(expectedSnapshot)) {
+        throw new Error(STALE_LEDGER_MESSAGE);
+      }
+    }
     if (replaceWorkspace) {
       await state.clear();
       await outbox.clear();

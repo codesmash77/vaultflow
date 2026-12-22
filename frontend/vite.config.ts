@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['favicon.svg', 'icons/woodland-180.png'],
       manifest: {
         name: 'VaultFlow',
@@ -27,6 +27,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // Ledger and API responses never enter Cache Storage.
+        skipWaiting: false,
+        clientsClaim: false,
         runtimeCaching: [],
         navigateFallbackDenylist: [/^\/api(?:\/|$)/],
         importScripts: ['/retire-private-cache.js'],

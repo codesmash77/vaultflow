@@ -38,7 +38,7 @@ import { PlanningView } from '@/components/views/PlanningView';
 import { useBudgetStore } from '@/hooks/useBudgetStore';
 import type { Transaction } from '@/types/budget';
 
-export function App() {
+export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {}) {
   const [activeTab, chooseActiveTab] = useState<VaultView>(() => readVaultPreferences().view);
   const setActiveTab = (view: VaultView) => {
     chooseActiveTab(view);
@@ -47,6 +47,7 @@ export function App() {
   const periodView = activeTab === 'overview' || activeTab === 'budgets' ? activeTab : null;
   const {
     snapshot,
+    writeIssue,
     hydrated,
     loadFailed,
     monthlySummary,
@@ -166,6 +167,10 @@ export function App() {
             <AppearanceMenu theme={theme} chooseTheme={chooseTheme} ambient={ambient} audio={audio} />
           </div>
         </header>
+        {writeIssue && <p role="alert" className="vf-footer">{writeIssue}</p>}
+        {updateWaiting && <p role="status" className="vf-footer">
+          A VaultFlow update is ready. Finish and save your edits, then close all VaultFlow tabs and installed windows before reopening. Keep your browser data.
+        </p>}
         {(periodView || !PORTFOLIO_MODE) && <div className="vf-period-toolbar" role="group" aria-label={periodView ? "Ledger period" : "Ledger utilities"}>
           {periodView && <MonthNavigator key={periodView} year={selectedYear} month={selectedMonth} onStep={stepMonth} onSelect={selectMonth} />}
           <div className="flex items-center gap-2">
