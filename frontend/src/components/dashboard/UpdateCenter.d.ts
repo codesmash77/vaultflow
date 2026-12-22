@@ -1,1 +1,1 @@
-export function UpdateCenter(props:{beforeReload?:()=>Promise<void>|void;availableHint?:boolean;triggerClass?:string}): JSX.Element;
+export function UpdateCenter(props:{beforeReload?:()=>Promise<void>|void;beforeAutoReload?:()=>Promise<void>|void;getReloadContext?:()=>unknown;availableHint?:boolean;triggerClass?:string}): JSX.Element;

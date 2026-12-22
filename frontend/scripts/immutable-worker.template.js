@@ -6,8 +6,9 @@ const CACHE=FAMILY+BUILD;
 const SHELL=__SHELL_ASSETS__;
 const INTEGRITY=__SHELL_INTEGRITY__;
 const allowed=new Set(SHELL);
-const COHORT_BASE=__COHORT_BASE__, PRIOR=COHORT_BASE.build?FAMILY+COHORT_BASE.build:null, priorAllowed=new Set(COHORT_BASE.shell);
-const COHORT_STATE='/__vf-cohort-v1__/state',cohortClient=id=>'/__vf-cohort-v1__/client/'+encodeURIComponent(id);let preparing=false;
+const COHORT_BASE=__COHORT_BASE__, PRIOR=COHORT_BASE.build?FAMILY+COHORT_BASE.build:null;
+const MAX_COHORTS=12, lineage=COHORT_BASE.build?[COHORT_BASE,...(COHORT_BASE.ancestors||[])]:[], known=new Map(lineage.map((m,i)=>[FAMILY+m.build,{...m,parent:lineage[i+1]?FAMILY+lineage[i+1].build:null}])), priorAllowed=new Set(lineage.flatMap(m=>m.shell));
+const COHORT_STATE='/__vf-cohort-v1__/state',cohortClient=id=>'/__vf-cohort-v1__/client/'+encodeURIComponent(id);let preparing=false,markQueue=Promise.resolve();
 const validId=id=>typeof id==='string'&&id.length>0&&id.length<=160;
 const validBuild=id=>typeof id==='string'&&/^[a-f0-9]{12}$/.test(id);
 async function digest(bytes){const out=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));return 'sha256-'+btoa(String.fromCharCode(...out));}
@@ -30,19 +31,48 @@ async function verified(path){
  }
  throw Error('Static asset integrity mismatch: '+path);
 }
-async function readCohort(){
- const cache=await caches.open(CACHE),response=await cache.match(COHORT_STATE);if(!response)return null;
- const v=await response.json();
- if(v?.phase!=='prepared'||v.previous!==PRIOR||v.build!==BUILD||!/^([a-f0-9]{32})$/.test(v.token||''))throw Error('Invalid transition marker');
+// Read each old marker afresh, including legacy V1 markers written just
+// before activation. A previously classified client belongs to its exact
+// verified cache, while all unknown/racing client IDs resolve to the oldest
+// retained verified shell. Never guess a build or delete during force.
+async function readCohortOf(name){
+ if(!await caches.has(name))throw Error('A verified app package is missing.');
+ const cache=await caches.open(name),response=await cache.match(COHORT_STATE);if(!response)return null;
+ const raw=await response.text();if(raw.length>2048)throw Error('Invalid transition marker');const v=JSON.parse(raw),parent=name===CACHE?PRIOR:known.get(name)?.parent;
+ if(v?.phase!=='prepared'||v.previous!==parent||v.build!==name.slice(FAMILY.length)||!/^([a-f0-9]{32})$/.test(v.token||'')||!known.has(v.previous))throw Error('Invalid transition marker');
  return v;
 }
-async function forceCapability(current){
- if(!PRIOR||COHORT_BASE.staleGuards!==true||!validBuild(current))return {ok:false,reason:'The installed version does not yet support verified force updates. Close and reopen every app window once; your ledger is preserved.'};
- if(current!==COHORT_BASE.build||current===BUILD)return {ok:false,reason:'This update is not based on the exact installed build. Close and reopen safely.'};
+const readCohort=()=>readCohortOf(CACHE);
+async function legacyChain(first,deep=false){
+ const result=[],seen=new Set();let name=first;
+ while(name){
+  if(seen.has(name)||seen.size>=MAX_COHORTS||!known.has(name)||!await caches.has(name))throw Error('An older verified package is incomplete or its retention capacity was reached. Finish current work; no saved ledger is changed.');
+  seen.add(name);const manifest=known.get(name),cache=await caches.open(name),marker=await readCohortOf(name);
+  const index=await cache.match('/index.html');if(!index||await fingerprint(index)!==manifest.integrity['/index.html'])throw Error('The previous verified package is incomplete or changed.');
+  if(deep)for(const p of manifest.shell)if(await fingerprint(await cache.match(p))!==manifest.integrity[p])throw Error('A retained verified package is incomplete or changed.');
+  result.push(name);name=marker?.previous??null;
+ }
+ for(const name of known.keys())if(await caches.has(name)&&!seen.has(name))throw Error('A retained verified cache has no corresponding active transition marker. Reopen safely after saving.');
+ return result;
+}
+async function resolveLegacy(name,id,seen=new Set()){
+ if(!name||seen.has(name)||seen.size>=MAX_COHORTS||!known.has(name)||!await caches.has(name))throw Error('Unverified older window');
+ seen.add(name);const cache=await caches.open(name),marker=await readCohortOf(name);
+ if(!marker){const parent=known.get(name)?.parent;if(parent&&await caches.has(parent))throw Error('Missing retained transition marker');return name;}
+ if(await isNew(cache,id))return name;
+ return resolveLegacy(marker.previous,id,seen);
+}
+async function activeBuild(){
+ const active=self.registration?.active;if(!active)return null;
+ return new Promise(resolve=>{const ch=new MessageChannel();let finished=false;const end=v=>{if(finished)return;finished=true;clearTimeout(timer);ch.port1.close();resolve(validBuild(v)?v:null);};const timer=setTimeout(()=>end(null),3500);ch.port1.onmessage=e=>end(e.data?.build);try{active.postMessage({type:'VF_BUILD_VERSION_V1'},[ch.port2]);}catch{end(null);}});
+}
+async function forceCapability(current,source){
+ if(!PRIOR||COHORT_BASE.staleGuards!==true||!validBuild(current))return {ok:false,reason:'The installed version does not yet support verified force updates. Saved work remains protected.'};
+ if(current!==COHORT_BASE.build||current===BUILD||await activeBuild()!==current)return {ok:false,reason:'This update is not based on the exact active build. Finish current work and reopen safely.'};
  const keys=(await caches.keys()).filter(k=>k.startsWith(FAMILY));
- if(!keys.includes(PRIOR)||!keys.includes(CACHE)||keys.some(k=>k!==PRIOR&&k!==CACHE))return {ok:false,reason:'An older app session is unresolved or its verified package is missing. Close every VaultFlow window and reopen.'};
- const old=await caches.open(PRIOR);
- if(await old.match(COHORT_STATE))return {ok:false,reason:'A previous forced update still retains an older session. Finish with a normal close and reopen.'};
+ if(!keys.includes(PRIOR)||!keys.includes(CACHE)||keys.length>MAX_COHORTS+1)return {ok:false,reason:'Verified older app windows still retain their packages. A later clean reopening can finish the update; saved data remains untouched.'};
+ try{await legacyChain(PRIOR);if(source&&await resolveLegacy(PRIOR,source.id)!==PRIOR)return {ok:false,reason:'This window belongs to a previous verified build. Finish your work before reloading it.'};}
+ catch(error){return {ok:false,reason:String(error.message).slice(0,220)};}
  if(await readCohort())return {ok:false,reason:'A transition has already been prepared.'};
  return {ok:true,build:BUILD,previous:COHORT_BASE.build};
 }
@@ -54,10 +84,11 @@ async function prepareForce(e){
   if(input.targetBuild!==BUILD||!/^([a-f0-9]{32})$/.test(input.token||'')||source?.type!=='window')throw Error('Invalid update request.');
   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
   if(!windows.some(c=>c.id===source.id&&new URL(c.url).origin===self.location.origin))throw Error('The consenting window is no longer open.');
-  const capability=await forceCapability(input.currentBuild);if(!capability.ok)throw Error(capability.reason);
-  const prior=await caches.open(PRIOR),current=await caches.open(CACHE);
-  for(const p of COHORT_BASE.shell)if(await fingerprint(await prior.match(p))!==COHORT_BASE.integrity[p])throw Error('The previous verified package is incomplete or changed. Use normal installation.');
+  const capability=await forceCapability(input.currentBuild,source);if(!capability.ok)throw Error(capability.reason);
+  const current=await caches.open(CACHE);
+  await legacyChain(PRIOR,true);
   for(const p of SHELL)if(await fingerprint(await current.match(p))!==INTEGRITY[p]){await current.delete(p);throw Error('The new verified package is incomplete or changed. Reconnect and use normal installation to repair the exact asset.');}
+  const last=await self.clients.matchAll({type:'window',includeUncontrolled:true});if(!last.some(c=>c.id===source.id)||await activeBuild()!==input.currentBuild||await resolveLegacy(PRIOR,source.id)!==PRIOR)throw Error('The verified initiating window or build changed. Try again safely.');
   const marker={phase:'prepared',previous:PRIOR,build:BUILD,token:input.token};
   await current.put(COHORT_STATE,new Response(JSON.stringify(marker),{headers:{'Content-Type':'application/json'}}));
   if((await readCohort()).token!==input.token)throw Error('Cannot verify transition marker.');
@@ -77,27 +108,32 @@ self.addEventListener('message',e=>{
   }catch{port.postMessage({build:BUILD,all:null,controlled:null,own:false});}
  })());
 
- if(e.data?.type==='VF_FORCE_CAPABILITY_V1')e.waitUntil((async()=>{try{port.postMessage(await forceCapability(e.data.currentBuild));}catch{port.postMessage({ok:false,reason:'Cannot verify the old package.'});}})());
+ if(e.data?.type==='VF_FORCE_CAPABILITY_V1')e.waitUntil((async()=>{try{port.postMessage(await forceCapability(e.data.currentBuild,e.source));}catch{port.postMessage({ok:false,reason:'Cannot verify the old package.'});}})());
  if(e.data?.type==='VF_FORCE_UPDATE_V1')e.waitUntil(prepareForce(e));
  if(e.data?.type==='APP_COUNT_WINDOWS_FOR_UPDATE_V1')e.waitUntil((async()=>{try{const windows=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(c=>new URL(c.url).origin===self.location.origin);port.postMessage({count:windows.some(c=>c.id===e.source?.id)?windows.length:null});}catch{port.postMessage({count:null});}})());
 });
-const unavailable=(status=503)=>new Response('This verified app package is not available. Close all VaultFlow windows and reopen online; saved ledger data has not been cleared.',{status,headers:{'Content-Type':'text/plain; charset=utf-8'}});
-async function markNew(cache,id){if(!validId(id))throw Error('No durable resulting client ID');const k=cohortClient(id);await cache.put(k,new Response('new'));if(await(await cache.match(k)).text()!=='new')throw Error('Client identity could not be written');}
+const unavailable=(status=503)=>new Response('This verified app package is not available. Finish any work and reopen online; saved ledger data has not been cleared.',{status,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+async function markNew(cache,id){
+ if(!validId(id))throw Error('No durable resulting client ID');const k=cohortClient(id);
+ const task=markQueue.then(async()=>{if(await isNew(cache,id))return;const count=(await cache.keys()).filter(r=>new URL(r.url).pathname.startsWith('/__vf-cohort-v1__/client/')).length;if(count>=1024)throw Error('Too many retained window identities');await cache.put(k,new Response('new'));if(await(await cache.match(k)).text()!=='new')throw Error('Client identity could not be written');});
+ markQueue=task.catch(()=>{});return task;
+}
 async function isNew(cache,id){if(!validId(id))return false;const r=await cache.match(cohortClient(id));return !!r&&await r.text()==='new';}
 async function shellResponse(e,path,navigation){
  const current=await caches.open(CACHE);let transition;try{transition=await readCohort();}catch{return unavailable();}
  if(!transition){
+  for(const older of known.keys())if(await caches.has(older))return unavailable();
   if(!allowed.has(path))return unavailable(404);
   const found=await current.match(path);if(found)return found;
   try{const repaired=await verified(path);await current.put(path,repaired.clone());return repaired;}catch{return unavailable();}
  }
- let newClient=false;
+ let selectedName=CACHE;
  try{
-  if(navigation&&validId(e.resultingClientId)){if(!allowed.has(path))return unavailable(404);await markNew(current,e.resultingClientId);newClient=true;}
-  else{newClient=await isNew(current,e.clientId);if(newClient&&['worker','sharedworker'].includes(e.request.destination)&&validId(e.resultingClientId))await markNew(current,e.resultingClientId);}
+  if(navigation&&validId(e.resultingClientId)){if(!allowed.has(path))return unavailable(404);await markNew(current,e.resultingClientId);}
+  else{if(!await isNew(current,e.clientId))selectedName=await resolveLegacy(transition.previous,e.clientId);if(['worker','sharedworker'].includes(e.request.destination)&&validId(e.resultingClientId)){const selected=selectedName===CACHE?current:await caches.open(selectedName);if(selectedName===CACHE||await readCohortOf(selectedName))await markNew(selected,e.resultingClientId);}}
  }catch{return unavailable();}
- const known=newClient?allowed:priorAllowed;if(!known.has(path))return unavailable(404);
- const selected=newClient?current:await caches.open(PRIOR);
+ const paths=selectedName===CACHE?allowed:new Set(known.get(selectedName)?.shell??[]);if(!paths.has(path))return unavailable(404);
+ const selected=selectedName===CACHE?current:await caches.open(selectedName);
  return await selected.match(path)||unavailable();
 }
 self.addEventListener('install',e=>e.waitUntil((async()=>{

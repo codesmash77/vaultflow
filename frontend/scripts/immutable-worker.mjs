@@ -7,6 +7,7 @@ if(!id)throw Error('Missing app build identity in emitted HTML');
 const prior=JSON.parse(await readFile('cohort-base.json','utf8'));
 if(prior.build!==null&&(!/^[a-f0-9]{12}$/.test(prior.build)||prior.staleGuards!==true||!prior.shell.includes('/index.html')||!prior.shell.every(p=>/^sha256-[A-Za-z0-9+/=]{44}$/.test(prior.integrity[p]||''))))throw Error('Invalid exact predecessor');
 if(prior.build===id)throw Error('Previous and current releases must differ');
+const lineage=prior.ancestors??[];if((prior.build===null&&lineage.length)||!Array.isArray(lineage)||lineage.length>11||new Set([prior.build,...lineage.map(x=>x.build)]).size!==lineage.length+1||lineage.some(x=>!x||!/^([a-f0-9]{12})$/.test(x.build)||x.staleGuards!==true||!Array.isArray(x.shell)||!x.shell.includes('/index.html')||new Set(x.shell).size!==x.shell.length||!x.shell.every(p=>/^sha256-[A-Za-z0-9+/=]{44}$/.test(x.integrity?.[p]||''))))throw Error('Invalid exact retained cohort lineage');
 if(prior.build===null&&(prior.staleGuards!==false||prior.shell.length!==0||Object.keys(prior.integrity).length!==0))throw Error('Invalid baseline marker');
 const paths=[];
 async function walk(dir,rel=''){

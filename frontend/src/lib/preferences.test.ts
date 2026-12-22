@@ -26,3 +26,6 @@ it('ignores corrupt or unsupported values and does not crash if storage is block
   expect(() => writeVaultPreferences({ view:'ledger' })).not.toThrow();
   expect(readVaultPreferences().view).toBe('overview');
 });
+
+import {setAutoReloadContext,readAutoReloadContext,clearAutoReloadContext} from './preferences';
+it('validates per-window automatic reload route and calendar context without mutating shared preferences',()=>{const before=readVaultPreferences();setAutoReloadContext({view:'budgets',period:{year:2035,month:4},transactions:['not retained']});expect(readAutoReloadContext()).toEqual({view:'budgets',period:{year:2035,month:4}});expect(readVaultPreferences()).toEqual(before);clearAutoReloadContext();expect(readAutoReloadContext()).toBeNull();setAutoReloadContext({view:'not-a-view',period:{year:2035,month:4}});expect(readAutoReloadContext()).toBeNull();setAutoReloadContext({view:'overview',period:{year:2035,month:99}});expect(readAutoReloadContext()).toEqual({view:'overview'});clearAutoReloadContext();});

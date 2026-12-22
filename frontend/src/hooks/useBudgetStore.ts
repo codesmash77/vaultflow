@@ -1,4 +1,4 @@
-import { readVaultPreferences, writeVaultPreferences } from '@/lib/preferences';
+import { readVaultPreferences, writeVaultPreferences, readAutoReloadContext } from '@/lib/preferences';
 import { isLedgerPeriod, todayLedgerPeriod } from '@/lib/calendar';
 import { assertLedgerBackup } from '@/lib/backup';
 import { PORTFOLIO_MODE } from '@/lib/mode';
@@ -34,7 +34,7 @@ export type SyncStatus = 'synced' | 'offline' | 'syncing' | 'local';
 
 export function useBudgetStore(periodView: "overview" | "budgets" = "overview") {
   const now = useMemo(() => new Date(), []);
-  const [viewPeriods, setViewPeriods] = useState(() => readVaultPreferences().periods);
+  const [viewPeriods, setViewPeriods] = useState(() => { const periods=readVaultPreferences().periods,context=readAutoReloadContext();if(context?.period&&(context.view==='overview'||context.view==='budgets'))return {...periods,[context.view]:context.period};return periods; });
   const changedPeriodRef = useRef(false);
   useEffect(() => {
     if (changedPeriodRef.current) writeVaultPreferences({ periods: viewPeriods });

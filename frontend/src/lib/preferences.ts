@@ -59,3 +59,15 @@ export function writeVaultPreferences(patch: Partial<Omit<VaultPreferences, 'ver
     // Denied storage never blocks using the app in this tab.
   }
 }
+
+// One-document automatic reload context: route and period only, never ledger
+// records or editable form data. Shared preferences can change in another tab.
+export type VaultReloadContext={view:VaultView;period?:YearMonth};
+let reloadContext:VaultReloadContext|null=null;
+export function setAutoReloadContext(value:unknown){
+ const v=object(value);if(!['overview','ledger','budgets','planning','accounts'].includes(String(v.view)))return;
+ const view=v.view as VaultView,period=object(v.period);reloadContext={view};
+ if((view==='overview'||view==='budgets')&&typeof period.year==='number'&&typeof period.month==='number'&&isLedgerPeriod(period.year,period.month))reloadContext.period={year:period.year,month:period.month};
+}
+export const readAutoReloadContext=()=>reloadContext;
+export const clearAutoReloadContext=()=>{reloadContext=null;};

@@ -3,9 +3,10 @@ import './UpdateCenter.css';
 const EVENT='APP_COUNT_WINDOWS_FOR_UPDATE_V1';
 const VERSION='VF_BUILD_VERSION_V1',ACTIVE='VF_ACTIVE_COHORT_V1',CAPABILITY='VF_FORCE_CAPABILITY_V1',FORCE='VF_FORCE_UPDATE_V1';
 const release=typeof __PERSONAL_RELEASE__==='string'?__PERSONAL_RELEASE__:'development';
-const marker='app.update-request.v1';
-const initialText='Check for a newer offline version. Updating never clears your saved data.';
+const marker='app.update-request.v1',autoMarker='vaultflow-auto-update-v2';
+const initialText='Updates are checked automatically. Saved ledger data stays local; active forms are never interrupted.';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 async function settle(worker){
  if(!worker)return;
  for(let i=0;i<150&&worker.state==='installing';i++)await sleep(100);
@@ -53,9 +54,9 @@ function countWindows(worker){
 function requestedRelease(){try{return localStorage.getItem(marker);}catch{return null;}}
 function noteRequest(){try{localStorage.setItem(marker,release);}catch{/* Update still installs naturally. */}}
 function clearRequest(){try{localStorage.removeItem(marker);}catch{/* No saved app data changed. */}}
-export function UpdateCenter({beforeReload,availableHint=false,triggerClass=''}) {
- const dialog=useRef(null),trigger=useRef(null),busyRef=useRef(false);
- const [waiting,setWaiting]=useState(false),[phase,setPhase]=useState('idle'),[message,setMessage]=useState(initialText),[forceReady,setForceReady]=useState(false);const forceRef=useRef(null);
+export function UpdateCenter({beforeReload,beforeAutoReload=beforeReload,getReloadContext,availableHint=false,triggerClass=''}) {
+ const dialog=useRef(null),trigger=useRef(null),busyRef=useRef(false),autoGuard=useRef(beforeAutoReload),lastAutoCheck=useRef(0),autoWake=useRef(()=>{}),reloadContext=useRef(getReloadContext);autoGuard.current=beforeAutoReload;reloadContext.current=getReloadContext;
+ const [waiting,setWaiting]=useState(false),[phase,setPhase]=useState('idle'),[message,setMessage]=useState(initialText),[forceReady,setForceReady]=useState(false),[autoDeferred,setAutoDeferred]=useState(false);const forceRef=useRef(null);
  const staged=useRef(false),priorController=useRef(null);
  const status=(next,text)=>{setPhase(next);setMessage(text);};
  useEffect(()=>{
@@ -75,7 +76,74 @@ export function UpdateCenter({beforeReload,availableHint=false,triggerClass=''})
   navigator.serviceWorker.addEventListener('controllerchange',update);
   return()=>{stopped=true;registration?.removeEventListener('updatefound',observe);observed?.removeEventListener('statechange',update);navigator.serviceWorker.removeEventListener('controllerchange',update);};
  },[]);
- useEffect(()=>{if(availableHint&&!staged.current)setWaiting(true);},[availableHint]);
+ useEffect(()=>{if(availableHint&&!staged.current){setWaiting(true);autoWake.current();}},[availableHint]);
+ // Quiet automatic updates are explicitly enabled for this personal app.
+ // Installing a verified package never reloads a dirty or unfocused window;
+ // every automatic navigation gets a per-window loop guard and scroll marker.
+ useEffect(()=>{
+  if(!('serviceWorker' in navigator))return;
+  let stopped=false,timer=0;
+  const visible=()=>!stopped&&document.visibilityState==='visible'&&navigator.onLine!==false&&!dialog.current?.open&&!staged.current;
+  const defer=text=>{if(!stopped){setAutoDeferred(true);setWaiting(true);status('waiting',text);}};
+  const safe=async()=>{
+   if(!visible())throw Error('Finish current work before the verified update reloads this window.');
+   await autoGuard.current?.();
+   if(!visible())throw Error('Finish current work before the verified update reloads this window.');
+  };
+  const navigate=async(target,nonce)=>{
+   await safe();
+   const reg=await navigator.serviceWorker.getRegistration(),active=await workerBuild(reg?.active),controller=await workerBuild(navigator.serviceWorker.controller);
+   if(active!==target||(controller!==target&&!(controller===null&&target===release)))throw Error('The exact new package is not active in this tab yet.');
+   await safe();
+   try{
+    const previous=JSON.parse(sessionStorage.getItem(autoMarker)||'null');
+    if(previous?.target===target&&previous?.from===release)throw Error('This tab already attempted the verified reload. Saved ledger remains untouched; reopen when ready.');
+    sessionStorage.setItem(autoMarker,JSON.stringify({target,from:release,scroll:Math.max(0,window.scrollY),context:reloadContext.current?.()}));
+   }catch(error){throw Error(error?.message||'Could not record a safe one-time reload.');}
+   const next=new URL(location.href);next.searchParams.set('vf-refresh',nonce);location.replace(next.href);
+  };
+  const run=async(urgent=false)=>{
+   if(!visible()||busyRef.current)return;
+   if(!urgent&&Date.now()-lastAutoCheck.current<18000)return;
+   lastAutoCheck.current=Date.now();busyRef.current=true;
+   let candidate=false;
+   try{
+    let reg=await navigator.serviceWorker.getRegistration();if(!reg)return;
+    const active=await workerBuild(reg.active),controller=await workerBuild(navigator.serviceWorker.controller);
+    if(active&&active===controller&&active!==release){candidate=true;await navigate(active,token());return;}
+    if(active===release&&!navigator.serviceWorker.controller){candidate=true;await navigate(release,token());return;}
+    if(!active||active!==controller||active!==release)return;
+    let worker=reg.waiting;
+    if(!worker){await reg.update();await settle(reg.installing);worker=reg.waiting;}
+    if(!worker){if(!stopped)setAutoDeferred(false);return;}
+    candidate=true;await safe();
+    const proof=await forceProof(reg);if(!proof.ok)throw Error(proof.reason||'This waiting release cannot verify all retained windows.');
+    // Recheck immediately before reservation. User may start a finance form
+    // during download; activation itself retains its entire old cohort.
+    await safe();const confirmed=await forceProof(reg);
+    if(!confirmed.ok||confirmed.waiting!==proof.waiting||confirmed.current!==proof.current||confirmed.target!==proof.target)throw Error('The waiting verified package changed. It will be checked again.');
+    await safe();if(stopped)return;
+    const nonce=token(),result=await workerAsk(confirmed.waiting,{type:FORCE,currentBuild:confirmed.current,targetBuild:confirmed.target,token:nonce},60000);
+    if(result?.ok===false)throw Error(result.reason);
+    const end=Date.now()+60000;while(!stopped&&Date.now()<end){
+     const nowActive=await workerBuild(reg.active),nowController=await workerBuild(navigator.serviceWorker.controller);
+     if(nowActive===confirmed.target&&nowController===confirmed.target){await navigate(confirmed.target,nonce);return;}
+     await sleep(500);
+    }
+    if(!stopped)throw Error('A newer verified package is waiting; the active tab has not changed yet.');
+   }catch(error){if(candidate&&!stopped)defer(error?.message||'Verified update is deferred until this window is safe.');}
+   finally{busyRef.current=false;}
+  };
+  const schedule=(urgent=false)=>{clearTimeout(timer);timer=setTimeout(()=>void run(urgent),600);};
+  const routine=()=>schedule(false),urgent=()=>schedule(true);autoWake.current=urgent;
+  const periodic=setInterval(()=>void run(),45000);
+  window.addEventListener('focus',routine);window.addEventListener('online',urgent);
+  document.addEventListener('visibilitychange',routine);document.addEventListener('focusout',routine);
+  navigator.serviceWorker.addEventListener('controllerchange',urgent);
+  timer=setTimeout(()=>void run(true),1800);
+  return()=>{stopped=true;autoWake.current=()=>{};clearInterval(periodic);clearTimeout(timer);window.removeEventListener('focus',routine);window.removeEventListener('online',urgent);document.removeEventListener('visibilitychange',routine);document.removeEventListener('focusout',routine);navigator.serviceWorker.removeEventListener('controllerchange',urgent);};
+ },[]);
+
  const open=async()=>{
   if(dialog.current?.open)return;dialog.current?.showModal();
   if(staged.current||phase==='updated')return;
@@ -145,7 +213,7 @@ export function UpdateCenter({beforeReload,availableHint=false,triggerClass=''})
  const locked=phase==='checking'||phase==='staged'||phase==='reload';
  const close=()=>{if(!locked)dialog.current?.close();};
  return <>
-  <button type="button" className={triggerClass} ref={trigger} onClick={open} aria-haspopup="dialog">{waiting?'Updates available':'Updates'}</button>
+  <button type="button" className={triggerClass} ref={trigger} onClick={open} aria-haspopup="dialog">{waiting&&autoDeferred?'Updates available':'Updates'}</button>
   <dialog className="safe-update-dialog" ref={dialog} aria-label="App updates" onCancel={e=>{if(locked)e.preventDefault();}} onClose={()=>trigger.current?.focus({preventScroll:true})}>
    <header><h2>App updates</h2>{!locked&&<button type="button" onClick={close}>Close</button>}</header>
    <p className="safe-update-version">Build {release}</p>
@@ -157,7 +225,7 @@ export function UpdateCenter({beforeReload,availableHint=false,triggerClass=''})
     {phase==='staged'&&<button type="button" onClick={cancelStage}>Cancel installation guidance</button>}
     {(phase==='reload'||(!staged.current&&!waiting&&!locked))&&<button type="button" onClick={reload}>{phase==='newer-active'?'Reload latest version':phase==='reload'||phase==='updated'?'Reload':'Reload current app'}</button>}
    </div>
-   <p className="safe-update-note">Keep all saved browser data. Normal installation waits for every window to close. Force update is available only when both exact app packages can be verified; only this tab reloads, and older tabs keep their version. A stale ledger tab still cannot overwrite a newer save.</p>
+   <p className="safe-update-note">Updates install automatically when this window has no unsaved ledger work and every retained app package can be verified. Older or dirty windows keep their verified version until safe. Saved browser data is never erased; a stale ledger tab still cannot overwrite a newer save.</p>
   </dialog>
  </>;
 }

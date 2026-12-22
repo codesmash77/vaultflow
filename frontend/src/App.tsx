@@ -1,4 +1,4 @@
-import { readVaultPreferences, writeVaultPreferences, type VaultView } from '@/lib/preferences';
+import { readVaultPreferences, writeVaultPreferences, readAutoReloadContext, clearAutoReloadContext, type VaultView } from '@/lib/preferences';
 import { FloatingScrollTools, canLeaveView } from '@/components/dashboard/FloatingScrollTools';
 import { LedgerColophon } from '@/components/dashboard/LedgerColophon';
 import { UpdateCenter } from '@/components/dashboard/UpdateCenter';
@@ -12,7 +12,7 @@ import './vault-theme.css';
 import { useVaultTheme } from '@/hooks/useVaultTheme';
 import { useAmbientMotion } from '@/hooks/useAmbientMotion';
 import { useWoodlandAudio } from '@/hooks/useWoodlandAudio';
-import { Component, lazy, Suspense, useRef, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   CloudOff,
   Landmark,
@@ -53,7 +53,8 @@ class ViewLoadBoundary extends Component<{children:ReactNode}, {failed:boolean}>
 }
 
 export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {}) {
-  const [activeTab, chooseActiveTab] = useState<VaultView>(() => readVaultPreferences().view);
+  const [activeTab, chooseActiveTab] = useState<VaultView>(() => readAutoReloadContext()?.view??readVaultPreferences().view);
+  useEffect(()=>{clearAutoReloadContext();},[]);
   const [returnOverview, setReturnOverview] = useState(false);
   const overviewScroll = useRef(0);
   const setActiveTab = (view: VaultView) => {
@@ -113,6 +114,11 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
   const helpRef = useRef<HTMLButtonElement>(null);
   const guideFromNudge = useRef(false);
   const ledgerReady = hydrated && !loadFailed;
+  const verifyLedgerForUpdate=async()=>{
+    if(!ledgerReady||staleSnapshot||writeIssue||pendingCount>0||syncStatus==='syncing')throw new Error('Resolve current ledger or save issues before updating.');
+    if(txDialogOpen||csvOpen||guideOpen||document.querySelector('[role="dialog"][data-state="open"]'))throw new Error('Finish or close the open form before updating.');
+    await checkFreshExport(snapshot);
+  };
 
   function dismissGuideHint() {
     setGuideSeen(true);
@@ -195,10 +201,10 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
         </header>
         {staleSnapshot && <div className="vf-stale-panel"><p role="alert">Another tab updated this ledger. Your current view and edits have not been replaced.</p><button type="button" onClick={() => { if (window.confirm("Reload this tab and discard any unsaved form changes? Saved ledger changes are kept.")) window.location.reload(); }}>Reload ledger</button></div>}
         {writeIssue && <p role="alert" className="vf-footer">{writeIssue}</p>}
-        <div className="vf-update-strip"><UpdateCenter triggerClass="vf-update-trigger" availableHint={updateWaiting} beforeReload={async()=>{
-          if(!ledgerReady||staleSnapshot||writeIssue||pendingCount>0||syncStatus==='syncing')throw new Error('Resolve current ledger or save issues before updating.');
-          if(txDialogOpen||csvOpen||guideOpen||document.querySelector('[role="dialog"][data-state="open"]'))throw new Error('Finish or close the open form before updating.');
-          await checkFreshExport(snapshot);
+        <div className="vf-update-strip"><UpdateCenter triggerClass="vf-update-trigger" availableHint={updateWaiting} getReloadContext={()=>({view:activeTab,...(periodView?{period:{year:selectedYear,month:selectedMonth}}:{})})} beforeReload={verifyLedgerForUpdate} beforeAutoReload={async()=>{
+          if(!canLeaveView()||document.querySelector('dialog[open],[role="menu"][data-state="open"],[role="listbox"][data-state="open"],[aria-haspopup][aria-expanded="true"]'))throw new Error('The update will finish after the current form is closed or saved.');
+          await verifyLedgerForUpdate();
+          if(!canLeaveView()||document.querySelector('dialog[open],[role="menu"][data-state="open"],[role="listbox"][data-state="open"],[aria-haspopup][aria-expanded="true"]'))throw new Error('The update will finish after the current form is closed or saved.');
         }} /></div>
         {(periodView || !PORTFOLIO_MODE) && <div className="vf-period-toolbar" role="group" aria-label={periodView ? "Ledger period" : "Ledger utilities"}>
           {periodView && <MonthNavigator key={periodView} year={selectedYear} month={selectedMonth} onStep={stepMonth} onSelect={selectMonth} />}
