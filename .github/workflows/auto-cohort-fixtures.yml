@@ -1,0 +1,35 @@
+name: Package exact synthetic VaultFlow auto-update fixtures
+on:
+  push:
+    branches: [auto-cohort-fixtures]
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: node scripts/fetch-auto-predecessor.mjs
+      - run: |
+          npm run build:portfolio
+          cp -a dist /tmp/vf-auto-b
+          node scripts/prepare-cohort-base.mjs /tmp/vf-auto-b/sw.js
+          printf '\n// synthetic verified automatic fixture C\n' >> public/theme-init.js
+          npm run build:portfolio
+          cp -a dist /tmp/vf-auto-c
+          node scripts/prepare-cohort-base.mjs /tmp/vf-auto-c/sw.js
+          printf '\n// synthetic verified automatic fixture D\n' >> public/theme-init.js
+          npm run build:portfolio
+          cp -a dist /tmp/vf-auto-d
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-vault-auto-4-fixtures
+          path: /tmp/vf-auto-*
