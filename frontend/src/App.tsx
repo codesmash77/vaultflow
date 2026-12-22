@@ -10,7 +10,7 @@ import './vault-theme.css';
 import { useVaultTheme } from '@/hooks/useVaultTheme';
 import { useAmbientMotion } from '@/hooks/useAmbientMotion';
 import { useWoodlandAudio } from '@/hooks/useWoodlandAudio';
-import { useRef, useState } from 'react';
+import { Component, lazy, Suspense, useRef, useState, type ReactNode } from 'react';
 import {
   CloudOff,
   Landmark,
@@ -30,13 +30,25 @@ import {
 import { CsvImportDialog } from '@/components/dashboard/CsvImportDialog';
 import { TransactionDialog } from '@/components/dashboard/TransactionDialog';
 import { Badge } from '@/components/ui/badge';
-import { AccountsView } from '@/components/views/AccountsView';
-import { BudgetsView } from '@/components/views/BudgetsView';
-import { LedgerView } from '@/components/views/LedgerView';
 import { OverviewView } from '@/components/views/OverviewView';
-import { PlanningView } from '@/components/views/PlanningView';
 import { useBudgetStore } from '@/hooks/useBudgetStore';
 import type { Transaction } from '@/types/budget';
+
+// Secondary views are loaded only when selected; the worker still precaches every
+// versioned chunk, so installed/offline users retain access to all views.
+const AccountsView = lazy(() => import('@/components/views/AccountsView').then(m => ({default:m.AccountsView})));
+const BudgetsView = lazy(() => import('@/components/views/BudgetsView').then(m => ({default:m.BudgetsView})));
+const LedgerView = lazy(() => import('@/components/views/LedgerView').then(m => ({default:m.LedgerView})));
+const PlanningView = lazy(() => import('@/components/views/PlanningView').then(m => ({default:m.PlanningView})));
+
+class ViewLoadBoundary extends Component<{children:ReactNode}, {failed:boolean}> {
+  state={failed:false};
+  static getDerivedStateFromError() {return {failed:true};}
+  render() {
+    if(!this.state.failed) return this.props.children;
+    return <div className="vf-boot-panel"><p role="alert">This view couldn’t finish loading. Your saved ledger has not been changed. Try another tab or reload when connected.</p></div>;
+  }
+}
 
 export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {}) {
   const [activeTab, chooseActiveTab] = useState<VaultView>(() => readVaultPreferences().view);
@@ -214,7 +226,7 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
         <main aria-busy={!hydrated}>
           {!hydrated && <div className="vf-boot-panel"><p role="status">Opening your ledger…</p></div>}
           {loadFailed && <div className="vf-boot-panel"><p role="alert">VaultFlow couldn’t read your saved ledger. Refresh to try again. Nothing has been changed.</p></div>}
-          {ledgerReady && <>
+          {ledgerReady && <ViewLoadBoundary key={activeTab}><Suspense fallback={<div className="vf-boot-panel"><p role="status">Opening view…</p></div>}>
           {activeTab === 'overview' && (
             <OverviewView
               snapshot={snapshot}
@@ -270,7 +282,7 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
               onCheckExport={checkFreshExport}
             />
           )}
-          </>}
+          </Suspense></ViewLoadBoundary>}
         </main>
         <LedgerColophon localOnly={PORTFOLIO_MODE} onHelp={() => openGuide()} helpRef={helpRef} />
         <VaultGuideDialog open={guideOpen} setOpen={setGuideOpen} restoreFocus={() => {
