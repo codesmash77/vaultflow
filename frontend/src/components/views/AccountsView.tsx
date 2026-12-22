@@ -42,6 +42,7 @@ import type { Account, AccountKind, BudgetSettings, LedgerSnapshot } from '@/typ
 
 interface AccountsViewProps {
   snapshot: LedgerSnapshot;
+  onCheckExport?: (shown: LedgerSnapshot) => Promise<boolean>;
   syncStatus: SyncStatus;
   pendingCount: number;
   serverHealth: ServerHealth | null;
@@ -55,6 +56,7 @@ interface AccountsViewProps {
 
 export function AccountsView({
   snapshot,
+  onCheckExport,
   syncStatus,
   pendingCount,
   serverHealth,
@@ -155,7 +157,10 @@ export function AccountsView({
     }
   };
 
-  const handleExportJsonBackup = () => {
+  const handleExportJsonBackup = async () => {
+    try { if (onCheckExport) await onCheckExport(snapshot); }
+    catch (error) { setBackupFeedback(error instanceof Error ? error.message : 'Could not verify the ledger. No file was exported.'); return; }
+    setBackupFeedback('');
     const json = JSON.stringify(snapshot, null, 2);
     const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
     const url = URL.createObjectURL(blob);

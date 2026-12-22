@@ -7,6 +7,7 @@ import { fetchServerHealth, postSync, type ServerHealth } from '@/lib/api';
 import { computeMonthlySummary, materializeDueRuleLocally } from '@/lib/analytics';
 import {
   completeSync,
+  STALE_LEDGER_MESSAGE,
   getClientId,
   initializeLocalSnapshot,
   loadLastSyncedAt,
@@ -55,6 +56,54 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
   const [serverHealth, setServerHealth] = useState<ServerHealth | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+
+  const [staleSnapshot, setStaleSnapshot] = useState(false);
+  const advisorySequence = useRef(0);
+  const advisoryChannel = useRef<BroadcastChannel | null>(null);
+  const checkFreshExport = useCallback(async (shown: LedgerSnapshot) => {
+    if (!PORTFOLIO_MODE) return true;
+    if (!hydrated || loadFailed || portfolioWriting.current) throw new Error('VaultFlow could not verify this backup yet. Try again after the ledger is ready.');
+    const expected = durablePortfolioSnapshot.current;
+    const actual = await loadLocalSnapshot();
+    if (expected !== durablePortfolioSnapshot.current || shown !== snapshotRef.current || portfolioWriting.current) {
+      throw new Error('The ledger changed while preparing this export. Try again.');
+    }
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      setStaleSnapshot(true);
+      throw new Error('Another tab updated the ledger. Reload this tab before exporting a backup.');
+    }
+    return true;
+  }, [hydrated, loadFailed]);
+
+  useEffect(() => {
+    if (!PORTFOLIO_MODE || !hydrated || loadFailed) return;
+    let active = true;
+    const recheck = () => {
+      if (document.visibilityState === 'hidden' || portfolioWriting.current) return;
+      const ticket = ++advisorySequence.current;
+      const expected = durablePortfolioSnapshot.current;
+      void loadLocalSnapshot().then(actual => {
+        if (active && ticket === advisorySequence.current && expected === durablePortfolioSnapshot.current &&
+            !portfolioWriting.current && JSON.stringify(actual) !== JSON.stringify(expected)) setStaleSnapshot(true);
+      }).catch(() => { /* advisory failures do not alter the working snapshot */ });
+    };
+    let channel: BroadcastChannel | null = null;
+    try { if (typeof BroadcastChannel !== 'undefined') channel = new BroadcastChannel('vaultflow-ledger-committed-v1'); } catch { /* focus still works */ }
+    advisoryChannel.current = channel;
+    if (channel) channel.onmessage = event => { if (event.data === 'committed') recheck(); };
+    window.addEventListener('focus', recheck);
+    window.addEventListener('pageshow', recheck);
+    document.addEventListener('visibilitychange', recheck);
+    recheck();
+    return () => {
+      active = false;
+      if (advisoryChannel.current === channel) advisoryChannel.current = null;
+      channel?.close();
+      window.removeEventListener('focus', recheck);
+      window.removeEventListener('pageshow', recheck);
+      document.removeEventListener('visibilitychange', recheck);
+    };
+  }, [hydrated, loadFailed]);
 
   const applySnapshot = useCallback((next: LedgerSnapshot) => {
     snapshotRef.current = next;
@@ -160,11 +209,14 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
     portfolioWriting.current = true;
     try {
       await saveSnapshotAndQueue(next, [], replace, durablePortfolioSnapshot.current);
+      ++advisorySequence.current;
       durablePortfolioSnapshot.current = next;
+      try { advisoryChannel.current?.postMessage('committed'); } catch { /* confirmation is already durable */ }
       applySnapshot(next);
       setPendingCount(0);
       setWriteIssue(null);
     } catch (error) {
+      if (error instanceof Error && error.message === STALE_LEDGER_MESSAGE) setStaleSnapshot(true);
       setWriteIssue(error instanceof Error ? error.message : 'VaultFlow could not save to this browser.');
       throw error;
     } finally {
@@ -489,6 +541,8 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
   return {
     snapshot,
     writeIssue,
+    staleSnapshot,
+    checkFreshExport,
     monthlySummary,
     selectedYear,
     selectedMonth,

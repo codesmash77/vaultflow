@@ -48,6 +48,8 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
   const {
     snapshot,
     writeIssue,
+    staleSnapshot,
+    checkFreshExport,
     hydrated,
     loadFailed,
     monthlySummary,
@@ -167,6 +169,7 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
             <AppearanceMenu theme={theme} chooseTheme={chooseTheme} ambient={ambient} audio={audio} />
           </div>
         </header>
+        {staleSnapshot && <div className="vf-stale-panel"><p role="alert">Another tab updated this ledger. Your current view and edits have not been replaced.</p><button type="button" onClick={() => { if (window.confirm("Reload this tab and discard any unsaved form changes? Saved ledger changes are kept.")) window.location.reload(); }}>Reload ledger</button></div>}
         {writeIssue && <p role="alert" className="vf-footer">{writeIssue}</p>}
         {updateWaiting && <p role="status" className="vf-footer">
           A VaultFlow update is ready. Finish and save your edits, then close all VaultFlow tabs and installed windows before reopening. Keep your browser data.
@@ -231,6 +234,7 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
               onEdit={openEditTx}
               onDelete={deleteTransaction}
               onOpenCsvImport={() => setCsvOpen(true)}
+              onCheckExport={checkFreshExport}
             />
           )}
           {activeTab === 'budgets' && (
@@ -263,6 +267,7 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
               onUpdateSettings={updateSettings}
               onRestoreSnapshot={restoreSnapshot}
               onResetWorkspace={resetWorkspace}
+              onCheckExport={checkFreshExport}
             />
           )}
           </>}

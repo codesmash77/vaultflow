@@ -15,3 +15,9 @@ html[data-vf-theme="light"] .vf-guide-nudge,
 html[data-vf-theme="light"] .vf-boot-panel { color:#425747; }
 html[data-vf-theme="light"] .vf-guide-nudge button:first-of-type { color:#265e47; }
 html[data-vf-theme="light"] .vf-guide-number { color:#805a23; }
+
+.vf-stale-panel { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:.4rem .75rem; margin:.75rem 0; padding:.55rem .85rem; border:1px solid #d9bb765e; border-radius:.75rem; background:#322e22d9; color:#f4e5bc; font-size:.82rem; }
+.vf-stale-panel p { flex:1 1 11rem; margin:0; }
+.vf-stale-panel button { min-height:44px; padding:0 .65rem; text-decoration:underline; text-underline-offset:.16em; font-weight:650; }
+.vf-stale-panel button:focus-visible { outline:2px solid currentColor; outline-offset:1px; }
+html[data-vf-theme="light"] .vf-stale-panel { color:#59431b; background:#fff2d9; border-color:#b59655; }

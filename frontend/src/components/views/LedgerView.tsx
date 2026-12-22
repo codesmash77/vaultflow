@@ -19,6 +19,7 @@ import type { LedgerSnapshot, Transaction } from '@/types/budget';
 
 interface LedgerViewProps {
   snapshot: LedgerSnapshot;
+  onCheckExport?: (shown: LedgerSnapshot) => Promise<boolean>;
   onEdit: (tx: Transaction) => void;
   onDelete: (txId: string) => Promise<void>;
   onOpenCsvImport: () => void;
@@ -26,10 +27,12 @@ interface LedgerViewProps {
 
 export function LedgerView({
   snapshot,
+  onCheckExport,
   onEdit,
   onDelete,
   onOpenCsvImport,
 }: LedgerViewProps) {
+  const [exportIssue, setExportIssue] = useState('');
   const [search, setSearch] = useState('');
   const [kindFilter, setKindFilter] = useState<'ALL' | 'Expense' | 'Income' | 'Transfer'>('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
@@ -66,7 +69,10 @@ export function LedgerView({
       .sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
   }, [snapshot.transactions, search, kindFilter, categoryFilter, categoryMap, accountMap]);
 
-  const handleExportCsv = () => {
+  const handleExportCsv = async () => {
+    try { if (onCheckExport) await onCheckExport(snapshot); }
+    catch (error) { setExportIssue(error instanceof Error ? error.message : 'Could not verify the ledger. No file was exported.'); return; }
+    setExportIssue('');
     const csv = exportTransactionsCsv(snapshot);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -79,6 +85,7 @@ export function LedgerView({
 
   return (
     <>
+    {exportIssue && <p role="alert">{exportIssue}</p>}
     <Card>
       <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
