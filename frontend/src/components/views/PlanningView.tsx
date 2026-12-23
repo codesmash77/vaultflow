@@ -333,7 +333,7 @@ export function PlanningView({
                 <div className="flex items-center gap-2">
                   <label className="flex items-center gap-2 text-xs text-zinc-300">
                     <Switch
-                      checked={rule.active}
+                      aria-label="Recurring rule active" checked={rule.active}
                       onCheckedChange={(active) =>
                         void onSaveRule({
                           ...rule,

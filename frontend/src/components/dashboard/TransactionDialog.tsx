@@ -337,7 +337,7 @@ export function TransactionDialog({
               <p className="text-xs font-medium text-zinc-200">Cleared Transaction</p>
               <p className="text-[11px] text-zinc-400">Turn off for pending card holds</p>
             </div>
-            <Switch checked={cleared} onCheckedChange={setCleared} />
+            <Switch aria-label="Cleared transaction" checked={cleared} onCheckedChange={setCleared} />
           </div>
 
           {error && <p className="text-xs text-rose-400">{error}</p>}

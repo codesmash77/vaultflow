@@ -238,7 +238,7 @@ export function BudgetsView({
               <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
                 <label className="flex items-center gap-2 text-xs text-zinc-300">
                   <Switch
-                    checked={cat.rollover_enabled}
+                    aria-label={`Rollover for ${cat.name}`} checked={cat.rollover_enabled}
                     onCheckedChange={(checked) =>
                       void saveCategory({
                         ...cat,
@@ -286,7 +286,7 @@ export function BudgetsView({
                   type="button"
                   aria-label={`Edit ${cat.name}`}
                   onClick={() => openEditor(cat)}
-                  className="text-zinc-400 hover:text-zinc-100"
+                  className="vf-touch-icon-action text-zinc-400 hover:text-zinc-100"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
@@ -294,7 +294,7 @@ export function BudgetsView({
                   type="button"
                   aria-label={`Delete ${cat.name}`}
                   onClick={() => confirmDelete(cat)}
-                  className="text-zinc-500 hover:text-rose-400"
+                  className="vf-touch-icon-action text-zinc-500 hover:text-rose-400"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -384,7 +384,7 @@ export function BudgetsView({
                 </div>
                 <div className="flex items-center justify-between rounded-xl border border-white/10 bg-zinc-900/60 px-3 py-2">
                   <span className="text-xs text-zinc-200">Enable Unused Rollover</span>
-                  <Switch checked={newCatRollover} onCheckedChange={setNewCatRollover} />
+                  <Switch aria-label="Enable unused rollover" checked={newCatRollover} onCheckedChange={setNewCatRollover} />
                 </div>
               </>
             )}

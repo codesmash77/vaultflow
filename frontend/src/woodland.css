@@ -192,3 +192,22 @@ html[data-vf-theme="light"] {
   html { scrollbar-color:auto; }
   .vf-ledger-rail:focus-visible { outline-color:Highlight; }
 }
+
+/* Keep the compact visual switch while enlarging the actual interactive target. */
+.vf-switch-track {
+  box-sizing:border-box;display:flex;align-items:center;width:36px;height:20px;
+  border:2px solid transparent;border-radius:999px;background:#3f3f46;
+  transition:background-color .15s ease;pointer-events:none;
+}
+.vf-switch-target[data-state=checked] .vf-switch-track { background:#10b981; }
+@media (max-width:767px), (pointer:coarse) {
+  :is(.vf-touch-button,.vf-touch-input,.vf-touch-select,.vf-touch-option,.vf-touch-tab,.vf-switch-target,.vf-touch-icon-action) {
+    min-inline-size:44px;min-block-size:44px;
+  }
+  .vf-touch-tablist { height:auto;min-block-size:54px;max-inline-size:100%;flex-wrap:wrap; }
+  .vf-touch-icon-action { display:inline-flex;align-items:center;justify-content:center; }
+  .vf-touch-dialog { max-block-size:calc(100dvh - 1.25rem);overflow-y:auto;overscroll-behavior:contain; }
+  .vf-touch-dialog .vf-touch-dialog-header { padding-inline-end:44px; }
+  .vf-touch-close { display:inline-flex;align-items:center;justify-content:center;min-inline-size:44px;min-block-size:44px;top:8px;right:8px; }
+  .vf-colophon-imprint :is(a,button),.vf-guide-nudge button,.vf-ambient-reset { min-inline-size:44px;min-block-size:44px; }
+}
