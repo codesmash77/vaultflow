@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import './UpdateCenter.css';
+import {recentVerifiedReload} from '@/lib/reload-attempt';
 const EVENT='APP_COUNT_WINDOWS_FOR_UPDATE_V1';
 const VERSION='VF_BUILD_VERSION_V1',ACTIVE='VF_ACTIVE_COHORT_V1',CAPABILITY='VF_FORCE_CAPABILITY_V1',FORCE='VF_FORCE_UPDATE_V1';
 const release=typeof __PERSONAL_RELEASE__==='string'?__PERSONAL_RELEASE__:'development';
@@ -97,8 +98,8 @@ export function UpdateCenter({beforeReload,beforeAutoReload=beforeReload,getRelo
    await safe();
    try{
     const previous=JSON.parse(sessionStorage.getItem(autoMarker)||'null');
-    if(previous?.target===target&&previous?.from===release)throw Error('This tab already attempted the verified reload. Saved ledger remains untouched; reopen when ready.');
-    sessionStorage.setItem(autoMarker,JSON.stringify({target,from:release,scroll:Math.max(0,window.scrollY),context:reloadContext.current?.()}));
+    if(recentVerifiedReload(previous,target,release))throw Error('A verified reload was attempted recently. This window will retry automatically when safe. Saved ledger remains untouched.');
+    sessionStorage.setItem(autoMarker,JSON.stringify({target,from:release,attemptedAt:Date.now(),scroll:Math.max(0,window.scrollY),context:reloadContext.current?.()}));
    }catch(error){throw Error(error?.message||'Could not record a safe one-time reload.');}
    const next=new URL(location.href);next.searchParams.set('vf-refresh',nonce);location.replace(next.href);
   };
