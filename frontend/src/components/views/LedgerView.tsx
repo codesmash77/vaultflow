@@ -1,5 +1,6 @@
 import { ConfirmRecordAction, type RecordAction } from '@/components/ui/confirm-record-action';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { bindHorizontalWheel } from '@/lib/horizontal-wheel';
 import { Download, Pencil, Search, Trash2, Upload } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -37,6 +38,18 @@ export function LedgerView({
   const [kindFilter, setKindFilter] = useState<'ALL' | 'Expense' | 'Income' | 'Transfer'>('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [remove, setRemove] = useState<RecordAction | null>(null);
+  const tableRail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const rail = tableRail.current;
+    if (!rail) return;
+    const syncFocus = () => { rail.tabIndex = rail.scrollWidth > rail.clientWidth + 1 ? 0 : -1; };
+    const unbind = bindHorizontalWheel(rail);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncFocus) : null;
+    observer?.observe(rail);
+    if (rail.firstElementChild) observer?.observe(rail.firstElementChild);
+    syncFocus();
+    return () => { observer?.disconnect(); unbind(); };
+  }, []);
 
   const currency = snapshot.settings.default_currency;
   const accountMap = useMemo(
@@ -147,7 +160,7 @@ export function LedgerView({
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-white/10">
+        <div ref={tableRail} className="vf-ledger-rail overflow-x-auto rounded-xl border border-white/10" role="region" aria-label="Transaction table, horizontal scroll when needed">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-white/10 bg-zinc-950/80 text-zinc-400">
               <tr>

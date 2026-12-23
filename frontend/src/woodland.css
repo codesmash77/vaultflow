@@ -168,3 +168,27 @@ html[data-vf-theme='light'] .vf-legal-body a { color:#3e6043; }
 html[data-vf-theme="light"] .vf-scroll-tool{background:#f8f6e9f5;color:#254b34;border-color:#597e56;box-shadow:0 5px 16px #264b332e;}
 html[data-vf-theme="light"] .vf-scroll-tool:focus-visible{outline-color:#244734;}
 @media(min-width:1440px){.vf-scroll-tools{right:max(calc(.55rem + env(safe-area-inset-right,0px)),calc((100vw - 1280px)/2 - 88px));}}
+
+/* Native scrollbars use the active woodland palette. Their default platform
+   size and behavior remain intact, including native touch/keyboard scrolling. */
+html {
+  --vf-scroll-thumb:#87ad83;
+  --vf-scroll-track:#172722;
+  scrollbar-color:var(--vf-scroll-thumb) var(--vf-scroll-track);
+}
+html[data-vf-theme="light"] {
+  --vf-scroll-thumb:#53795a;
+  --vf-scroll-track:#f1e7cc;
+}
+.vf-ledger-rail:focus-visible {
+  outline:2px solid var(--vf-scroll-thumb);
+  outline-offset:2px;
+}
+@supports not (scrollbar-color: auto) {
+  html ::-webkit-scrollbar-thumb,html::-webkit-scrollbar-thumb { background:var(--vf-scroll-thumb); border-radius:999px; }
+  html ::-webkit-scrollbar-track,html::-webkit-scrollbar-track { background:var(--vf-scroll-track); }
+}
+@media(forced-colors: active) {
+  html { scrollbar-color:auto; }
+  .vf-ledger-rail:focus-visible { outline-color:Highlight; }
+}
