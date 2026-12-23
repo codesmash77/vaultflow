@@ -86,7 +86,7 @@ export function TransactionDialog({
       setAccountId(activeAccounts[0]?.id ?? '');
       setTransferAccountId(activeAccounts[1]?.id ?? '');
       setCategoryId(
-        activeCategories.find((c) => c.kind === 'Expense')?.id ?? activeCategories[0]?.id ?? ''
+        activeCategories.find((c) => c.kind === 'Expense')?.id ?? ''
       );
       setNewAccountName('');
       setNewCategoryName('');
@@ -136,7 +136,9 @@ export function TransactionDialog({
       return;
     }
 
-    let resolvedCategoryId = categoryId;
+    let resolvedCategoryId = filteredCategories.some((c) => c.id === categoryId)
+      ? categoryId
+      : '';
     if (kind !== 'Transfer' && !resolvedCategoryId) {
       const catName = newCategoryName.trim();
       if (!catName) {
