@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { AreaChart, ChartBoundary, DonutChart, SparkAreaChart } from '@/components/charts/lazy-ledger-charts';
-import { BarList, ProgressBar, Tracker, type PaceColor } from '@/components/charts/SimpleVisuals';
+import { BarList, ProgressBar, Tracker } from '@/components/charts/SimpleVisuals';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatCents } from '@/lib/money';
+import { presentBudgetOverview } from '@/lib/budget-display';
 import type { LedgerSnapshot, MonthlySummary, Transaction } from '@/types/budget';
 
 interface OverviewViewProps {
@@ -65,34 +66,12 @@ export function OverviewView({
       value: Number((c.spent_cents / 100).toFixed(2)),
     }));
 
-  const dailyLimitDollars =
-    summary.total_budget_limit_cents > 0 ? summary.total_budget_limit_cents / 100 / 30 : 120;
-
-  const trackerData: Array<{ color: PaceColor; tooltip: string }> = summary.daily_series
-    .slice(0, 28)
-    .map((pt) => {
-      const spendDollars = pt.expense_cents / 100;
-      let color: PaceColor = 'emerald';
-      let label = 'Under daily pace';
-      if (spendDollars > dailyLimitDollars * 1.5) {
-        color = 'rose';
-        label = 'High spend day';
-      } else if (spendDollars > dailyLimitDollars) {
-        color = 'amber';
-        label = 'Above daily target';
-      }
-      return {
-        color,
-        tooltip: `${pt.date}: ${formatCents(pt.expense_cents, currency)} (${label})`,
-      };
-    });
-
+  const budget = presentBudgetOverview(snapshot, summary);
+  const trackerData = budget.daily.map(day => ({
+    color: day.color,
+    tooltip: `${day.date}: ${formatCents(day.spentCents, currency)} budgeted spending (${day.paceLabel})`,
+  }));
   const hasCashflow = summary.daily_series.some(day => day.income_cents !== 0 || day.expense_cents !== 0);
-
-  const budgetUsedPct =
-    summary.total_budget_limit_cents > 0
-      ? Math.min(Math.round((summary.total_expense_cents * 100) / summary.total_budget_limit_cents), 100)
-      : 0;
 
   const recentTransactions = snapshot.transactions
     .filter((t) => !t.deleted_at)
@@ -199,12 +178,12 @@ export function OverviewView({
           </div>
           <div className="mt-3 space-y-1.5">
             <div className="flex justify-between text-[11px] text-zinc-400">
-              <span>Envelope utilized</span>
-              <span className="tabular-nums text-zinc-200">{budgetUsedPct}%</span>
+              <span>Configured envelope utilization</span>
+              <span className="tabular-nums text-zinc-200">{budget.ratio ? `${budget.ratio.text}%` : budget.kind === 'none' ? 'No limits set' : budget.kind === 'zero' ? 'Zero limit' : 'Unavailable'}</span>
             </div>
-            {summary.total_budget_limit_cents > 0
-              ? <ProgressBar value={budgetUsedPct} color={budgetUsedPct > 90 ? 'rose' : 'cyan'} label="Budget utilization" />
-              : <div aria-hidden="true" className="h-2 rounded bg-white/10" />}
+            {budget.ratio && <ProgressBar value={budget.ratio.progress} color={budget.ratio.progress > 90 ? 'rose' : 'cyan'} label="Configured budget utilization" />}
+            {budget.kind === 'zero' && budget.budgetedSpentCents > 0 && <p className="text-xs text-rose-400">Spending exceeds the zero limit.</p>}
+            {budget.unbudgetedSpentCents > 0 && <p className="text-xs text-zinc-400">Unbudgeted spending: {formatCents(budget.unbudgetedSpentCents, currency)}</p>}
           </div>
         </CardSpotlight>
 
@@ -221,18 +200,18 @@ export function OverviewView({
             </span>
           </div>
           <div className="mt-4 flex items-center gap-2">
-            <Badge variant={summary.alerts.length > 0 ? 'warning' : 'default'}>
-              {summary.alerts.length > 0
-                ? `${summary.alerts.length} budget alert${summary.alerts.length > 1 ? 's' : ''}`
-                : 'All envelopes healthy'}
+            <Badge variant={budget.alerts.length > 0 ? 'warning' : budget.kind === 'none' ? 'secondary' : 'default'}>
+              {budget.alerts.length > 0
+                ? `${budget.alerts.length} budget alert${budget.alerts.length > 1 ? 's' : ''}`
+                : budget.kind === 'none' ? 'No budget limits set' : 'Configured envelopes on track'}
             </Badge>
           </div>
         </CardSpotlight>
       </BentoGrid>
 
-      {summary.alerts.length > 0 && (
+      {budget.alerts.length > 0 && (
         <div className="grid gap-2 md:grid-cols-2">
-          {summary.alerts.map((alert) => (
+          {budget.alerts.map((alert) => (
             <div
               key={alert.category_id}
               className="flex items-center gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200"
@@ -273,7 +252,7 @@ export function OverviewView({
         <Card className="lg:col-span-4">
           <CardHeader>
             <CardTitle>Category Allocation</CardTitle>
-            <CardDescription>Share of spend by budget envelope</CardDescription>
+            <CardDescription>Share of spend by expense category</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {donutData.length === 0 ? (
@@ -307,11 +286,11 @@ export function OverviewView({
         <Card className="lg:col-span-5">
           <CardHeader>
             <CardTitle>28-Day Pacing Tracker</CardTitle>
-            <CardDescription>Daily spend vs target envelope pace</CardDescription>
+            <CardDescription>Budgeted daily expense vs configured monthly limits, divided by days in this month</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {hasCashflow ? <Tracker data={trackerData} className="mt-2" /> : null}
-            <div className="flex items-center justify-between text-[11px] text-zinc-400">
+            {trackerData.length > 0 ? <Tracker data={trackerData} className="mt-2" /> : <p className="text-xs text-zinc-400">{budget.kind==='positive' ? 'Budget pace is unavailable for this period.' : 'No positive monthly budget target. Set a positive limit to compare daily spending with a pace.'}</p>}
+            {trackerData.length > 0 && <div className="flex items-center justify-between text-[11px] text-zinc-400">
               <span className="flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" /> On pace
               </span>
@@ -321,7 +300,7 @@ export function OverviewView({
               <span className="flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-rose-500" /> Spike
               </span>
-            </div>
+            </div>}
           </CardContent>
         </Card>
 

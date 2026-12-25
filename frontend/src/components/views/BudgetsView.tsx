@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/select';
 import { Progress, Switch } from '@/components/ui/controls';
 import { formatCents, parseMoneyToCents } from '@/lib/money';
+import { presentEnvelope } from '@/lib/budget-display';
 import type { Category, CategoryKind, LedgerSnapshot, MonthlySummary } from '@/types/budget';
 
 interface BudgetsViewProps {
@@ -69,7 +70,7 @@ export function BudgetsView({
     });
   };
 
-  const chartData = summary.categories.map((cat) => ({
+  const chartData = summary.categories.filter((env) => categoryLookup.get(env.category_id)?.monthly_limit_cents != null).map((cat) => ({
     Category: cat.category_name,
     Spent: Number((cat.spent_cents / 100).toFixed(2)),
     'Effective Limit': Number((cat.effective_limit_cents / 100).toFixed(2)),
@@ -149,18 +150,18 @@ export function BudgetsView({
         <CardHeader>
           <CardTitle>Envelope Utilization vs Target</CardTitle>
           <CardDescription>
-            Includes prior-month unused rollover balances when enabled
+            Configured limits only. Includes prior-month unused rollover balances when enabled.
           </CardDescription>
         </CardHeader>
         <CardContent>
           {chartData.length === 0 ? (
             <div className="flex h-48 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-white/10 text-center">
               <p className="text-xs text-zinc-400">
-                No budget envelopes yet. Add categories like Groceries, Rent, or Dining.
+                {summary.categories.length === 0 ? 'No expense categories yet. Add categories like Groceries, Rent, or Dining.' : 'No monthly limits set. Spending is still tracked in the categories below.'}
               </p>
-              <Button size="sm" variant="outline" onClick={() => setNewCatOpen(true)}>
+              {summary.categories.length === 0 && <Button size="sm" variant="outline" onClick={() => setNewCatOpen(true)}>
                 <Plus className="h-3.5 w-3.5" /> Create First Category
-              </Button>
+              </Button>}
             </div>
           ) : (
             <ChartBoundary height="h-64"><BarChart
@@ -180,13 +181,7 @@ export function BudgetsView({
         {summary.categories.map((env) => {
           const cat = categoryLookup.get(env.category_id);
           if (!cat) return null;
-          const pct = Math.min(Math.round(env.utilization_bps / 100), 100);
-          const badgeVariant =
-            env.status === 'OverBudget'
-              ? 'destructive'
-              : env.status === 'Warning'
-                ? 'warning'
-                : 'default';
+          const display = presentEnvelope(cat, env);
 
           return (
             <CardSpotlight key={env.category_id}>
@@ -200,13 +195,7 @@ export function BudgetsView({
                     </span>
                   </p>
                 </div>
-                <Badge variant={badgeVariant}>
-                  {env.status === 'OverBudget'
-                    ? 'Over Budget'
-                    : env.status === 'Warning'
-                      ? 'High Pace'
-                      : 'On Track'}
-                </Badge>
+                <Badge variant={display.badge}>{display.label}</Badge>
               </div>
 
               <div className="mt-4 space-y-2">
@@ -215,11 +204,12 @@ export function BudgetsView({
                     {formatCents(env.spent_cents, currency)}
                   </span>
                   <span className="tabular-nums text-zinc-400">
-                    of {formatCents(env.effective_limit_cents, currency)}
+                    {display.kind === 'unlimited' ? 'Tracked without limit' : <>of {formatCents(env.effective_limit_cents, currency)}</>}
                   </span>
                 </div>
-                <Progress
-                  value={pct}
+                {display.progress !== null ? <Progress
+                  value={display.progress}
+                  aria-label={`Budget utilization for ${env.category_name}`}
                   indicatorClassName={
                     env.status === 'OverBudget'
                       ? 'bg-rose-500'
@@ -227,7 +217,9 @@ export function BudgetsView({
                         ? 'bg-amber-500'
                         : 'bg-emerald-500'
                   }
-                />
+                /> : display.kind === 'zero' && <p className="text-xs text-zinc-300">
+                  {env.spent_cents > 0 ? 'Spending exceeds the zero limit; utilization has no percentage.' : 'No spending against the zero limit.'}
+                </p>}
                 {env.rollover_cents > 0 && (
                   <p className="text-[11px] text-emerald-400 tabular-nums">
                     +{formatCents(env.rollover_cents, currency)} rolled over from last month
@@ -330,6 +322,7 @@ export function BudgetsView({
                   onChange={(e) => setLimitInput(e.target.value)}
                   className="tabular-nums"
                 />
+                <p className="text-xs text-zinc-400">Leave blank for no limit; enter 0 for a zero-spend limit.</p>
               </div>
             )}
             <div className="flex justify-end gap-2">
@@ -381,6 +374,7 @@ export function BudgetsView({
                     onChange={(e) => setNewCatLimit(e.target.value)}
                     className="tabular-nums"
                   />
+                  <p className="text-xs text-zinc-400">Leave blank for no limit; enter 0 for a zero-spend limit.</p>
                 </div>
                 <div className="flex items-center justify-between rounded-xl border border-white/10 bg-zinc-900/60 px-3 py-2">
                   <span className="text-xs text-zinc-200">Enable Unused Rollover</span>
