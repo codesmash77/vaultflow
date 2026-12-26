@@ -33,8 +33,7 @@ async function registerLedgerWorker(){
     observe();
   }catch{ /* Site remains usable online; Update Center explains registration status. */ }
 }
-if(document.readyState==='complete')void registerLedgerWorker();
-else window.addEventListener('load',()=>void registerLedgerWorker(),{once:true});
+void registerLedgerWorker();
 
 // Restore only private per-window viewport position after a verified automatic reload.
 try{

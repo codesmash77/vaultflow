@@ -7,7 +7,7 @@ const raw='<!doctype html>\n<html><head>\n<meta charset="UTF-8">\n</head><body>S
 const attribution='<!-- This site is hosted on Netlify. Anyone can build and deploy a site\n     like this one for free: https://netlify.new/?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=4bcd5d55-8d52-4480-b00a-90f0144b79d9\n     Netlify hosting facts for this site: static/SSR served via Netlify Edge. -->\n';
 const sha=(s: string)=>'sha256-'+createHash('sha256').update(s).digest('base64');
 const script='self.test = 1;';
-const code=readFileSync('scripts/immutable-worker.template.js','utf8').replace('BUILD_ID','123456789abc').replace('__SHELL_ASSETS__',JSON.stringify(['/index.html','/asset.js'])).replace('__SHELL_INTEGRITY__',JSON.stringify({'/index.html':sha(raw),'/asset.js':sha(script)})).replace('__COHORT_BASE__',JSON.stringify({build:null,shell:[],integrity:{},staleGuards:false}));
+const code=readFileSync('scripts/immutable-worker.template.js','utf8').replace('BUILD_ID','123456789abc').replace('__SHELL_ASSETS__',JSON.stringify(['/index.html','/asset.js'])).replace('__SHELL_INTEGRITY__',JSON.stringify({'/index.html':sha(raw),'/asset.js':sha(script)})).replace('__VF_BRIDGE_ID__',JSON.stringify('fixture-bridge-test')).replace('__COHORT_BASE__',JSON.stringify({build:null,shell:[],integrity:{},staleGuards:false}));
 function harness(body: string){
  const requests:Request[]=[];
  class BrowserRequest extends Request{constructor(input: string,init?:RequestInit){super(new URL(input,'https://vault.example/').href,init);}}

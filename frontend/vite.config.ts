@@ -10,7 +10,7 @@ import { fileURLToPath, URL } from 'node:url';
 const hash=createHash('sha256');
 const hashFile=(file: string)=>{hash.update(file);hash.update(readFileSync(file));};
 const hashDir=(dir: string)=>{for(const entry of readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){const file=join(dir,entry.name);if(entry.isDirectory())hashDir(file);else if(entry.isFile())hashFile(file);}};
-hashDir('src');hashDir('public');hashFile('index.html');hashFile('vite.config.ts');hashFile('scripts/immutable-worker.template.js');hashFile('scripts/immutable-worker.mjs');hashFile('cohort-base.json');
+hashDir('src');hashDir('public');hashFile('index.html');hashFile('vite.config.ts');hashFile('scripts/immutable-worker.template.js');hashFile('scripts/immutable-worker.mjs');hashFile('scripts/handoff-worker.template.js');hashFile('cohort-base.json');
 const release=hash.digest('hex').slice(0,12);
 
 export default defineConfig({

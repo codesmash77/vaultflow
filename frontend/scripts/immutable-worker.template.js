@@ -2,6 +2,7 @@
 const FAMILY='vaultflow-shell-';
 const COHORT_STALE_GUARDS=true;
 const BUILD='BUILD_ID';
+const SCHEMA=1,BRIDGE_ID=__VF_BRIDGE_ID__,BRIDGE_SCOPE='/vf-handoff/v1/';
 const CACHE=FAMILY+BUILD;
 const SHELL=__SHELL_ASSETS__;
 const INTEGRITY=__SHELL_INTEGRITY__;
@@ -96,9 +97,15 @@ async function prepareForce(e){
  }catch(e){port.postMessage({ok:false,reason:String(e?.message||'Could not prepare forced update.').slice(0,220)});}
  finally{preparing=false;}
 }
+async function naturalWindows(src,controlledRequired=true){
+ const root=c=>c.type==='window'&&new URL(c.url).origin===self.location.origin&&!new URL(c.url).pathname.startsWith(BRIDGE_SCOPE);
+ const all=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(root),controlled=(await self.clients.matchAll({type:'window',includeUncontrolled:false})).filter(root);
+ return src?.type==='window'&&src.visibilityState==='visible'&&all.length===1&&all[0].id===src.id&&all[0].visibilityState==='visible'&&(!controlledRequired||controlled.length===1&&controlled[0].id===src.id);
+}
+async function verifiedCurrent(){try{const c=await caches.open(CACHE);for(const p of SHELL)if(await fingerprint(await c.match(p))!==INTEGRITY[p])return false;return true}catch{return false}}
 self.addEventListener('message',e=>{
  const port=e.ports?.[0];if(!port)return;
- if(e.data?.type==='VF_BUILD_VERSION_V1'){port.postMessage({build:BUILD});return;}
+ if(e.data?.type==='VF_BUILD_VERSION_V1'){port.postMessage({build:BUILD,schema:SCHEMA,previous:COHORT_BASE.build});return;}
  if(e.data?.type==='VF_ACTIVE_COHORT_V1')e.waitUntil((async()=>{
   try{
    const own=c=>c.type==='window'&&new URL(c.url).origin===self.location.origin;
@@ -109,7 +116,13 @@ self.addEventListener('message',e=>{
  })());
 
  if(e.data?.type==='VF_FORCE_CAPABILITY_V1')e.waitUntil((async()=>{try{port.postMessage(await forceCapability(e.data.currentBuild,e.source));}catch{port.postMessage({ok:false,reason:'Cannot verify the old package.'});}})());
- if(e.data?.type==='VF_FORCE_UPDATE_V1')e.waitUntil(prepareForce(e));
+ // Automatic callers never force. Legacy V1 cannot establish explicit consent;
+ // require close/reopen once, while preserving the manual V2 exact-cohort path.
+ if(e.data?.type==='VF_FORCE_UPDATE_V1'){port.postMessage({ok:false,reason:'Close all VaultFlow windows and reopen to install this safe updater once.'});return;}
+ if(e.data?.type==='VF_FORCE_UPDATE_EXPLICIT_V2')e.waitUntil(prepareForce(e));
+ if(e.data?.type==='VF_NATURAL_CLIENTS_V2')e.waitUntil((async()=>{try{port.postMessage({build:BUILD,own:await naturalWindows(e.source)})}catch{port.postMessage({own:false})}})());
+ if(e.data?.type==='VF_NATURAL_PREFLIGHT_V2')e.waitUntil((async()=>{try{const d=e.data,cap=await forceCapability(d.current,e.source),ok=d.target===BUILD&&d.current===COHORT_BASE.build&&d.schema===SCHEMA&&await naturalWindows(e.source,false)&&cap.ok&&await verifiedCurrent()&&await naturalWindows(e.source,false);port.postMessage({ok,build:BUILD,schema:SCHEMA,bridge:BRIDGE_ID,scope:BRIDGE_SCOPE})}catch{port.postMessage({ok:false})}})());
+ if(e.data?.type==='VF_NATURAL_ACTIVE_V2')e.waitUntil((async()=>{try{port.postMessage({ok:e.data.target===BUILD&&!await readCohort()&&self.registration.active?.state==='activated'&&await verifiedCurrent(),build:BUILD,schema:SCHEMA})}catch{port.postMessage({ok:false})}})());
  if(e.data?.type==='APP_COUNT_WINDOWS_FOR_UPDATE_V1')e.waitUntil((async()=>{try{const windows=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(c=>new URL(c.url).origin===self.location.origin);port.postMessage({count:windows.some(c=>c.id===e.source?.id)?windows.length:null});}catch{port.postMessage({count:null});}})());
 });
 const unavailable=(status=503)=>new Response('This verified app package is not available. Finish any work and reopen online; saved ledger data has not been cleared.',{status,headers:{'Content-Type':'text/plain; charset=utf-8'}});
@@ -152,7 +165,7 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
  // next normal navigation will be controlled by this verified generation.
 })()));
 self.addEventListener('fetch',e=>{
- const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin||/^\/api(?:\/|$)/.test(u.pathname))return;
+ const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin||/^\/api(?:\/|$)/.test(u.pathname)||u.pathname.startsWith(BRIDGE_SCOPE))return;
  const navigation=r.mode==='navigate'&&['/','/index.html','/privacy.html','/terms.html'].includes(u.pathname);
  const path=navigation&&u.pathname==='/'?'/index.html':u.pathname;
  if(allowed.has(path)||priorAllowed.has(path))e.respondWith(shellResponse(e,path,navigation));
