@@ -207,7 +207,7 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
           if(!canLeaveView()||document.querySelector('dialog[open],[role="menu"][data-state="open"],[role="listbox"][data-state="open"],[aria-haspopup][aria-expanded="true"]'))throw new Error('The update will finish after the current form is closed or saved.');
         }} /></div>
         {(periodView || !PORTFOLIO_MODE) && <div className="vf-period-toolbar" role="group" aria-label={periodView ? "Ledger period" : "Ledger utilities"}>
-          {periodView && <MonthNavigator key={periodView} year={selectedYear} month={selectedMonth} onStep={stepMonth} onSelect={selectMonth} />}
+          {periodView && <MonthNavigator key={periodView} year={selectedYear} month={selectedMonth} startDay={snapshot.settings.month_start_day} onStep={stepMonth} onSelect={selectMonth} />}
           <div className="flex items-center gap-2">
             {!PORTFOLIO_MODE && <button
               type="button"
@@ -330,12 +330,8 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
       <CsvImportDialog
         open={csvOpen}
         onOpenChange={setCsvOpen}
-        accounts={snapshot.accounts}
-        categories={snapshot.categories}
-        currency={snapshot.settings.default_currency}
+        snapshot={snapshot}
         onImport={batchImportTransactions}
-        onCreateAccount={upsertAccount}
-        onCreateCategory={upsertCategory}
       />
     </div>
   );

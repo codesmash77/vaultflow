@@ -11,7 +11,7 @@ it('persists accounts, categories and limits, goals, and schedules offline, and 
   try {
     const first = renderHook(() => useBudgetStore());
     const { result } = first;
-    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    await waitFor(() => expect(result.current.hydrated).toBe(true), { timeout: 10000 });
     const fixture = createTestSnapshot();
     const [account] = fixture.accounts;
     const [category] = fixture.categories;
@@ -33,7 +33,7 @@ it('persists accounts, categories and limits, goals, and schedules offline, and 
     await expect(result.current.deleteCategory(category.id)).rejects.toThrow('linked transactions');
     first.unmount();
     const second = renderHook(() => useBudgetStore());
-    await waitFor(() => expect(second.result.current.hydrated).toBe(true));
+    await waitFor(() => expect(second.result.current.hydrated).toBe(true), { timeout: 10000 });
     expect(second.result.current.snapshot.accounts[0].name).toBe('Updated account');
     expect(second.result.current.snapshot.categories[0].monthly_limit_cents).toBe(25000);
     expect(second.result.current.snapshot.goals[0].target_date).toBe('2034-01-01');

@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Progress, Switch } from '@/components/ui/controls';
+import { excludedSummaryCurrencies } from '@/lib/summary-currency';
 import { formatCents, parseMoneyToCents } from '@/lib/money';
 import { presentEnvelope } from '@/lib/budget-display';
 import type { Category, CategoryKind, LedgerSnapshot, MonthlySummary } from '@/types/budget';
@@ -40,6 +41,7 @@ export function BudgetsView({
   onDeleteCategory,
 }: BudgetsViewProps) {
   const currency = snapshot.settings.default_currency;
+  const excludedCurrencies = excludedSummaryCurrencies(snapshot);
   const categoryLookup = new Map(snapshot.categories.map((c) => [c.id, c]));
   const incomeCategories = snapshot.categories.filter(
     (c) => !c.deleted_at && c.kind === 'Income'
@@ -133,6 +135,7 @@ export function BudgetsView({
 
   return (
     <div className="space-y-6">
+      {excludedCurrencies.length > 0 && <p role="note" className="rounded-lg border border-amber-400/30 p-3 text-sm text-zinc-300">Summary and budgets in {currency} only. Excludes {excludedCurrencies.join(', ')} accounts and their transactions; no currency conversion. Separate account balances remain available in Accounts.</p>}
       {saveError && <p role="alert">{saveError}</p>}
       <div className="flex items-center justify-between">
         <div>
@@ -150,7 +153,7 @@ export function BudgetsView({
         <CardHeader>
           <CardTitle>Envelope Utilization vs Target</CardTitle>
           <CardDescription>
-            Configured limits only. Includes prior-month unused rollover balances when enabled.
+            Configured limits only. Includes unused balances from the previous fiscal period when rollover is enabled.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -189,7 +192,7 @@ export function BudgetsView({
                 <div>
                   <h4 className="text-sm font-semibold text-zinc-100">{env.category_name}</h4>
                   <p className="mt-0.5 text-xs text-zinc-400">
-                    Projected month-end:{' '}
+                    Projected period end:{' '}
                     <span className="tabular-nums text-zinc-200">
                       {formatCents(env.projected_cents, currency)}
                     </span>
@@ -222,7 +225,7 @@ export function BudgetsView({
                 </p>}
                 {env.rollover_cents > 0 && (
                   <p className="text-[11px] text-emerald-400 tabular-nums">
-                    +{formatCents(env.rollover_cents, currency)} rolled over from last month
+                    +{formatCents(env.rollover_cents, currency)} rolled over from previous period
                   </p>
                 )}
               </div>

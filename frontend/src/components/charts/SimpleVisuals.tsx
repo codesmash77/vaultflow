@@ -24,17 +24,18 @@ export function BarList({ data, valueFormatter }: { data: { name: string; value:
   })}</dl>;
 }
 
-// One focusable range allows keyboard or touch inspection without adding 28 tab stops.
+// One focusable range allows keyboard or touch inspection without adding one tab stop per day.
 export function Tracker({ data, className = '' }: { data: { color: PaceColor; tooltip: string }[]; className?: string }) {
   const [selected, setSelected] = useState<number | null>(null);
-  const entry = selected !== null ? data[selected] : undefined;
+  const selectedIndex = selected === null || data.length === 0 ? null : Math.min(selected, data.length - 1);
+  const entry = selectedIndex !== null ? data[selectedIndex] : undefined;
   return <div className={`vf-simple-tracker ${className}`}>
     <div className="vf-simple-segments" aria-hidden="true">
-      {data.map((item, index) => <span key={index} data-color={item.color} data-selected={selected === index} title={item.tooltip} onPointerDown={() => setSelected(index)} />)}
+      {data.map((item, index) => <span key={index} data-color={item.color} data-selected={selectedIndex === index} title={item.tooltip} onPointerDown={() => setSelected(index)} />)}
     </div>
     {data.length > 0 && <>
       <label className="vf-simple-tracker-control"><span className="sr-only">Inspect day in pacing tracker</span>
-        <input type="range" min={0} max={Math.max(0, data.length - 1)} value={selected ?? 0} aria-valuetext={entry?.tooltip ?? data[0].tooltip} onChange={event => setSelected(Number(event.target.value))} />
+        <input type="range" min={0} max={Math.max(0, data.length - 1)} value={selectedIndex ?? 0} aria-valuetext={entry?.tooltip ?? data[0].tooltip} onChange={event => setSelected(Number(event.target.value))} />
       </label>
       <p className="vf-simple-tracker-detail" aria-live="polite">{entry?.tooltip ?? 'Drag or select the tracker to inspect a day.'}</p>
     </>}

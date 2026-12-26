@@ -5,7 +5,7 @@ export type MotionChoice = 'system' | 'paused' | 'play';
 export type VaultView = 'overview' | 'ledger' | 'budgets' | 'planning' | 'accounts';
 
 type YearMonth = ReturnType<typeof todayLedgerPeriod>;
-type ViewPeriods = { overview: YearMonth; budgets: YearMonth };
+export type ViewPeriods = { overview: YearMonth; budgets: YearMonth };
 
 interface VaultPreferences {
   version: 1;
@@ -30,7 +30,7 @@ function validPeriod(value: unknown): YearMonth {
 
 export function readVaultPreferences(): VaultPreferences {
   const fallback: VaultPreferences = {
-    version: 1, theme: 'dark', motion: 'system', view: 'overview',
+    version: 1, theme: 'dark', motion: 'play', view: 'overview',
     periods: { overview: todayLedgerPeriod(), budgets: todayLedgerPeriod() }, musicWanted: false,
   };
   try {
@@ -42,7 +42,7 @@ export function readVaultPreferences(): VaultPreferences {
     return {
       version: 1,
       theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : fallback.theme,
-      motion: raw.motion === 'play' || raw.motion === 'paused' ? raw.motion : 'system',
+      motion: raw.motion === 'play' || raw.motion === 'paused' || raw.motion === 'system' ? raw.motion : fallback.motion,
       view: view === 'ledger' || view === 'budgets' || view === 'planning' || view === 'accounts' ? view : 'overview',
       periods: { overview: validPeriod(periods.overview), budgets: validPeriod(periods.budgets) },
       musicWanted: raw.musicWanted === true,
@@ -52,9 +52,29 @@ export function readVaultPreferences(): VaultPreferences {
   }
 }
 
-export function writeVaultPreferences(patch: Partial<Omit<VaultPreferences, 'version'>>) {
+/** Only saved selections are explicit. A new view without one follows the
+ * current fiscal month after snapshot hydration, not a calendar-month fallback. */
+export function readSavedLedgerPeriods(): Partial<ViewPeriods> {
   try {
-    window.localStorage.setItem(VAULT_PREFERENCES_KEY, JSON.stringify({ ...readVaultPreferences(), ...patch }));
+    const raw = object(JSON.parse(window.localStorage.getItem(VAULT_PREFERENCES_KEY) ?? '{}'));
+    if (raw.version !== 1) return {};
+    const periods = object(raw.periods);
+    const saved: Partial<ViewPeriods> = {};
+    for (const view of ['overview', 'budgets'] as const) {
+      const p = object(periods[view]);
+      if (typeof p.year === 'number' && typeof p.month === 'number' && isLedgerPeriod(p.year, p.month)) {
+        saved[view] = { year: p.year, month: p.month };
+      }
+    }
+    return saved;
+  } catch { return {}; }
+}
+
+export function writeVaultPreferences(patch: Partial<Omit<VaultPreferences, 'version' | 'periods'>> & { periods?: Partial<ViewPeriods> }) {
+  try {
+    window.localStorage.setItem(VAULT_PREFERENCES_KEY, JSON.stringify({
+      ...readVaultPreferences(), ...patch, periods: patch.periods ?? readSavedLedgerPeriods(),
+    }));
   } catch {
     // Denied storage never blocks using the app in this tab.
   }

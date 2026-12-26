@@ -13,6 +13,8 @@ import type {
   Transaction,
 } from '@/types/budget';
 
+import { fiscalLedgerRange, shiftedLedgerMonth } from '@/lib/calendar';
+
 export function computeAccountBalance(account: Account, transactions: Transaction[]): number {
   let balance = account.opening_balance_cents;
   for (const tx of transactions) {
@@ -33,10 +35,6 @@ function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
-function previousMonth(year: number, month: number): [number, number] {
-  return month === 1 ? [year - 1, 12] : [year, month - 1];
-}
-
 function parseIsoDateParts(iso: string): [number, number, number] {
   const [y, m, d] = iso.split('-').map((n) => Number.parseInt(n, 10));
   return [y || 2026, m || 1, d || 1];
@@ -48,38 +46,39 @@ export function computeMonthlySummary(
   month: number,
   todayIso: string
 ): MonthlySummary {
-  const totalDays = daysInMonth(year, month);
-  const [prevYear, prevMonth] = previousMonth(year, month);
-  const [todayYear, todayMonth, todayDay] = parseIsoDateParts(todayIso);
-
-  let elapsedDays = 1;
-  if (todayYear > year || (todayYear === year && todayMonth > month)) {
-    elapsedDays = totalDays;
-  } else if (todayYear === year && todayMonth === month) {
-    elapsedDays = Math.min(Math.max(todayDay, 1), totalDays);
-  }
+  const startDay = snapshot.settings.month_start_day;
+  const range = fiscalLedgerRange(year, month, startDay);
+  const previous = shiftedLedgerMonth(year, month, -1);
+  const previousRange = fiscalLedgerRange(previous.year, previous.month, startDay);
+  const totalDays = range.totalDays;
+  const elapsedDays = range.elapsedDays(todayIso);
+  const dates = new Set(range.dates);
+  const previousDates = new Set(previousRange.dates);
   const elapsedRatioBps = Math.trunc((elapsedDays * 10_000) / totalDays);
 
   let totalIncome = 0;
   let totalExpense = 0;
   const spentByCategory = new Map<string, number>();
   const prevSpentByCategory = new Map<string, number>();
-  const dailyIncome = new Map<number, number>();
-  const dailyExpense = new Map<number, number>();
+  const dailyIncome = new Map<string, number>();
+  const dailyExpense = new Map<string, number>();
 
+  // Never add unlike currency units. Account records are the authoritative
+  // denomination for both current balances and historical transaction amounts.
+  const summaryAccountIds = new Set(snapshot.accounts.filter(a => a.currency.toUpperCase() === snapshot.settings.default_currency.toUpperCase()).map(a => a.id));
   for (const tx of snapshot.transactions) {
-    if (tx.deleted_at) continue;
-    const [txYear, txMonth, txDay] = parseIsoDateParts(tx.occurred_on);
-    if (txYear === year && txMonth === month) {
+    if (tx.deleted_at || !summaryAccountIds.has(tx.account_id)) continue;
+    const date = tx.occurred_on;
+    if (dates.has(date)) {
       if (tx.kind === 'Income') {
         totalIncome += tx.amount_cents;
-        dailyIncome.set(txDay, (dailyIncome.get(txDay) ?? 0) + tx.amount_cents);
+        dailyIncome.set(date, (dailyIncome.get(date) ?? 0) + tx.amount_cents);
       } else if (tx.kind === 'Expense') {
         totalExpense += tx.amount_cents;
         spentByCategory.set(tx.category_id, (spentByCategory.get(tx.category_id) ?? 0) + tx.amount_cents);
-        dailyExpense.set(txDay, (dailyExpense.get(txDay) ?? 0) + tx.amount_cents);
+        dailyExpense.set(date, (dailyExpense.get(date) ?? 0) + tx.amount_cents);
       }
-    } else if (txYear === prevYear && txMonth === prevMonth && tx.kind === 'Expense') {
+    } else if (previousDates.has(date) && tx.kind === 'Expense') {
       prevSpentByCategory.set(tx.category_id, (prevSpentByCategory.get(tx.category_id) ?? 0) + tx.amount_cents);
     }
   }
@@ -131,11 +130,10 @@ export function computeMonthlySummary(
 
   const dailySeries: DailyCashflowPoint[] = [];
   let cumulativeNet = 0;
-  for (let day = 1; day <= totalDays; day++) {
-    const inc = dailyIncome.get(day) ?? 0;
-    const exp = dailyExpense.get(day) ?? 0;
+  for (const date of range.dates) {
+    const inc = dailyIncome.get(date) ?? 0;
+    const exp = dailyExpense.get(date) ?? 0;
     cumulativeNet += inc - exp;
-    const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     dailySeries.push({
       date,
       income_cents: inc,
@@ -145,7 +143,7 @@ export function computeMonthlySummary(
   }
 
   const totalBalance = snapshot.accounts
-    .filter((a) => !a.deleted_at && !a.archived)
+    .filter((a) => !a.deleted_at && !a.archived && summaryAccountIds.has(a.id))
     .reduce((acc, a) => acc + computeAccountBalance(a, snapshot.transactions), 0);
 
   const alerts: BudgetAlert[] = [];

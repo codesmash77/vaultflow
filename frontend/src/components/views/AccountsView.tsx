@@ -1,6 +1,7 @@
 import { assertLedgerBackup, MAX_BACKUP_INPUT_BYTES } from '@/lib/backup';
 import { ConfirmRecordAction, type RecordAction } from '@/components/ui/confirm-record-action';
 import { PORTFOLIO_MODE } from '@/lib/mode';
+import { FiscalMonthStartControl } from '@/components/dashboard/FiscalMonthStartControl';
 import React, { useState } from 'react';
 import { BarList } from '@/components/charts/SimpleVisuals';
 import {
@@ -317,6 +318,7 @@ export function AccountsView({
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
               <Label>Default Currency</Label>
+              <p className="text-xs text-zinc-400">Summary, budgets and goals use this currency. Changing it does not convert amounts and is blocked while budget limits or goals exist.</p>
               <Select
                 value={snapshot.settings.default_currency}
                 onValueChange={(nextCurrency) =>
@@ -364,27 +366,11 @@ export function AccountsView({
               </Select>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="month-start-day">Fiscal Month Start Day (1–28)</Label>
-              <Input
-                id="month-start-day"
-                type="number"
-                min={1}
-                max={28}
-                value={snapshot.settings.month_start_day}
-                onChange={(e) => {
-                  const day = Number.parseInt(e.target.value, 10);
-                  if (Number.isInteger(day) && day >= 1 && day <= 28) {
-                    void onUpdateSettings({
-                      ...snapshot.settings,
-                      month_start_day: day,
-                      updated_at: new Date().toISOString(),
-                    }).catch((error: unknown) => setBackupFeedback(error instanceof Error ? error.message : "Could not save settings."));
-                  }
-                }}
-                className="tabular-nums"
-              />
-            </div>
+            <FiscalMonthStartControl key={snapshot.settings.month_start_day}
+              savedDay={snapshot.settings.month_start_day}
+              onApply={day => onUpdateSettings({
+                ...snapshot.settings, month_start_day: day, updated_at: new Date().toISOString(),
+              })} />
           </CardContent>
         </Card>
 

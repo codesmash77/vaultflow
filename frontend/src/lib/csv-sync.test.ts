@@ -18,7 +18,8 @@ describe('CSV round-trip & LWW offline sync merge', () => {
       lookup
     );
 
-    expect(result.skippedRows).toHaveLength(0);
+    expect(result.skippedRows).toHaveLength(1);
+    expect(result.skippedRows[0].reason).toContain('CSV transfers have no destination');
     expect(result.imported.length).toBeGreaterThan(0);
     const found = result.imported.find((t) => t.merchant === 'Bistro, "North"');
     expect(found).toBeDefined();

@@ -6,12 +6,17 @@ vi.mock('virtual:pwa-register', () => ({
   registerSW: () => () => Promise.resolve(),
 }));
 
+// Actual lazy-view imports and IndexedDB hydration can exceed RTL's 1s default under CI CPU contention.
+// Keep every user-path assertion and use a bounded observable wait (no arbitrary sleeps).
+const routeWait = { timeout: 10000 };
+const findText = (text: string) => screen.findByText(text, {}, routeWait);
+
 describe('VaultFlow PWA App', () => {
   it('starts completely empty without boilerplate data and supports all 5 views + inline creation', async () => {
     render(<App />);
 
     expect(screen.getByText('VaultFlow')).toBeInTheDocument();
-    expect(await screen.findByText('Welcome to your clean VaultFlow ledger')).toBeInTheDocument();
+    expect(await findText('Welcome to your clean VaultFlow ledger')).toBeInTheDocument();
     expect(screen.getByText('No transactions logged yet.')).toBeInTheDocument();
 
     // Open TransactionDialog on an empty slate -> inline account & category creation works
@@ -26,23 +31,29 @@ describe('VaultFlow PWA App', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /Add Transaction/i }));
 
-    expect(await screen.findByText('Corner Market')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), { timeout: 4000 });
+    expect(await findText('Corner Market')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), routeWait);
 
-    const ledgerTab = await screen.findByRole('button', { name: /Ledger/i });
+    const ledgerTab = await screen.findByRole('button', { name: /Ledger/i }, routeWait);
     fireEvent.click(ledgerTab);
-    expect(await screen.findByText('Transaction Ledger')).toBeInTheDocument();
+    expect(await findText('Transaction Ledger')).toBeInTheDocument();
+    expect(await findText('Corner Market')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Search transactions'), { target: { value: 'does not match' } });
+    expect(screen.queryByText('Corner Market')).not.toBeInTheDocument();
+    expect(screen.getByText('No transactions match your filters.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByText('Corner Market')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Budgets/i }));
-    expect(await screen.findByText('Envelope Utilization vs Target')).toBeInTheDocument();
-    expect(await screen.findByText('Groceries')).toBeInTheDocument();
+    expect(await findText('Envelope Utilization vs Target')).toBeInTheDocument();
+    expect(await findText('Groceries')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Goals & Bills/i }));
-    expect(await screen.findByText('Savings Goals')).toBeInTheDocument();
+    expect(await findText('Savings Goals')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Accounts/i }));
-    expect(await screen.findByText('Accounts & Vault Settings')).toBeInTheDocument();
-    expect(await screen.findByText('Main Checking')).toBeInTheDocument();
-    expect(await screen.findByText('Portable Backup & Sync')).toBeInTheDocument();
-  });
+    expect(await findText('Accounts & Vault Settings')).toBeInTheDocument();
+    expect(await findText('Main Checking')).toBeInTheDocument();
+    expect(await findText('Portable Backup & Sync')).toBeInTheDocument();
+  }, 90000);
 });

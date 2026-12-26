@@ -21,3 +21,15 @@ it('allows keyboard-compatible inspection of selected pacing day without loading
   expect(slider).toHaveAttribute('aria-valuetext','Day 2: high spend');
   expect(screen.getByText('Day 2: high spend')).toBeInTheDocument();
 });
+
+it('inspects all 31 days and clamps selection after changing to a shorter period', () => {
+  const days=Array.from({length:31}, (_,i)=>({color:'emerald' as const,tooltip:'January '+(i+1)}));
+  const {rerender}=render(<Tracker data={days}/>);
+  const slider=screen.getByRole('slider',{name:'Inspect day in pacing tracker'});
+  expect(slider).toHaveAttribute('max','30');
+  fireEvent.change(slider,{target:{value:'30'}});
+  expect(slider).toHaveAttribute('aria-valuetext','January 31');
+  rerender(<Tracker data={Array.from({length:29},(_,i)=>({color:'amber',tooltip:'February '+(i+1)}))}/>);
+  expect(slider).toHaveAttribute('max','28');expect(slider).toHaveValue('28');
+  expect(slider).toHaveAttribute('aria-valuetext','February 29');
+});

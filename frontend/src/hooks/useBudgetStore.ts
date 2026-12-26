@@ -1,9 +1,11 @@
-import { readVaultPreferences, writeVaultPreferences, readAutoReloadContext } from '@/lib/preferences';
-import { isLedgerPeriod, todayLedgerPeriod } from '@/lib/calendar';
+import { readSavedLedgerPeriods, writeVaultPreferences, readAutoReloadContext } from '@/lib/preferences';
+import { isLedgerPeriod, todayLedgerPeriod, todayLedgerDay, shiftedLedgerMonth } from '@/lib/calendar';
 import { assertLedgerBackup } from '@/lib/backup';
 import { PORTFOLIO_MODE } from '@/lib/mode';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchServerHealth, postSync, type ServerHealth } from '@/lib/api';
+import { validateCsvImportCommit, type CsvImportDependencies } from '@/lib/csv';
+import { assertWorkspaceCurrencyChange } from '@/lib/summary-currency';
 import { computeMonthlySummary, materializeDueRuleLocally } from '@/lib/analytics';
 import {
   completeSync,
@@ -34,13 +36,14 @@ export type SyncStatus = 'synced' | 'offline' | 'syncing' | 'local';
 
 export function useBudgetStore(periodView: "overview" | "budgets" = "overview") {
   const now = useMemo(() => new Date(), []);
-  const [viewPeriods, setViewPeriods] = useState(() => { const periods=readVaultPreferences().periods,context=readAutoReloadContext();if(context?.period&&(context.view==='overview'||context.view==='budgets'))return {...periods,[context.view]:context.period};return periods; });
+  const [viewPeriods, setViewPeriods] = useState(() => { const periods=readSavedLedgerPeriods(),context=readAutoReloadContext();if(context?.period&&(context.view==='overview'||context.view==='budgets'))return {...periods,[context.view]:context.period};return periods; });
   const changedPeriodRef = useRef(false);
   useEffect(() => {
     if (changedPeriodRef.current) writeVaultPreferences({ periods: viewPeriods });
   }, [viewPeriods]);
-  const { year: selectedYear, month: selectedMonth } = viewPeriods[periodView];
   const [snapshot, setSnapshot] = useState<LedgerSnapshot>(() => createEmptySnapshot(now));
+  const currentFiscalPeriod = todayLedgerPeriod(new Date(), snapshot.settings.month_start_day);
+  const { year: selectedYear, month: selectedMonth } = viewPeriods[periodView] ?? currentFiscalPeriod;
   const snapshotRef = useRef<LedgerSnapshot>(snapshot);
   const durablePortfolioSnapshot = useRef<LedgerSnapshot | null>(null);
   const portfolioWriting = useRef(false);
@@ -292,13 +295,16 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
   );
 
   const batchImportTransactions = useCallback(
-    async (imported: Transaction[]) => {
+    async (imported: Transaction[], dependencies: CsvImportDependencies) => {
       if (imported.length === 0) return;
       const base = snapshotRef.current;
-      const nextSnapshot = { ...base, transactions: [...imported, ...base.transactions] };
-      await commitMutations(
-        imported.map((tx) => ({ entity: 'UpsertTransaction', payload: tx })), nextSnapshot,
-      );
+      const nextSnapshot = validateCsvImportCommit(base, imported, dependencies);
+      const mutations: SyncMutation[] = [
+        ...dependencies.accounts.map(account=>({entity:'UpsertAccount' as const,payload:account})),
+        ...dependencies.categories.map(category=>({entity:'UpsertCategory' as const,payload:category})),
+        ...imported.map(tx=>({entity:'UpsertTransaction' as const,payload:tx})),
+      ];
+      await commitMutations(mutations,nextSnapshot);
     },
     [commitMutations]
   );
@@ -468,6 +474,7 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
   const updateSettings = useCallback(
     async (settings: BudgetSettings) => {
       const base = snapshotRef.current;
+      assertWorkspaceCurrencyChange(base, settings.default_currency);
       await commitMutation(
         { entity: 'UpdateSettings', payload: settings },
         { ...base, settings }
@@ -525,14 +532,13 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
   const stepMonth = useCallback((delta: -1 | 1) => {
     changedPeriodRef.current = true;
     setViewPeriods((views) => {
-      const previous = views[periodView];
-      const date = new Date(previous.year, previous.month - 1 + delta, 1);
-      const next = todayLedgerPeriod(date);
+      const previous = views[periodView] ?? todayLedgerPeriod(new Date(), snapshot.settings.month_start_day);
+      const next = shiftedLedgerMonth(previous.year, previous.month, delta);
       return isLedgerPeriod(next.year, next.month) ? { ...views, [periodView]: next } : views;
     });
-  }, [periodView]);
+  }, [periodView, snapshot.settings.month_start_day]);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = todayLedgerDay();
   const monthlySummary: MonthlySummary = useMemo(
     () => computeMonthlySummary(snapshot, selectedYear, selectedMonth, todayIso),
     [snapshot, selectedYear, selectedMonth, todayIso]

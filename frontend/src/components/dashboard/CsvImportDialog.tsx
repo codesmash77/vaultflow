@@ -8,46 +8,31 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { importTransactionsCsv, MAX_CSV_INPUT_BYTES } from '@/lib/csv';
+import { planCsvImport, MAX_CSV_INPUT_BYTES, type CsvImportDependencies } from '@/lib/csv';
 import { formatCents } from '@/lib/money';
-import type { Account, Category, Transaction } from '@/types/budget';
+import type { LedgerSnapshot, Transaction } from '@/types/budget';
 
 interface CsvImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  accounts: Account[];
-  categories: Category[];
-  currency: string;
-  onImport: (txs: Transaction[]) => Promise<void>;
-  onCreateAccount: (account: Account) => Promise<void>;
-  onCreateCategory: (category: Category) => Promise<void>;
+  snapshot: LedgerSnapshot;
+  onImport: (txs: Transaction[], dependencies: CsvImportDependencies) => Promise<void>;
 }
 
 export function CsvImportDialog({
   open,
   onOpenChange,
-  accounts,
-  categories,
-  currency,
+  snapshot,
   onImport,
-  onCreateAccount,
-  onCreateCategory,
 }: CsvImportDialogProps) {
   const [csvText, setCsvText] = useState('');
   const [inputError, setInputError] = useState('');
-
-  const activeAccount = accounts.find((a) => !a.deleted_at);
-  const fallbackExpenseCategory = categories.find((c) => !c.deleted_at && c.kind === 'Expense');
-
-  const preview = useMemo(() => {
-    if (!csvText.trim()) return null;
-    const defaultAccountId = activeAccount?.id ?? 'pending-account';
-    const fallbackCategoryId = fallbackExpenseCategory?.id ?? 'pending-category';
-    const lookup = new Map(
-      categories.filter((c) => !c.deleted_at).map((c) => [c.name.toLowerCase(), c.id])
-    );
-    return importTransactionsCsv(csvText, defaultAccountId, fallbackCategoryId, lookup);
-  }, [csvText, activeAccount?.id, fallbackExpenseCategory?.id, categories]);
+  const [selectedId,setSelectedId] = useState('');
+  const [saving,setSaving] = useState(false);
+  const activeAccounts=snapshot.accounts.filter(a=>!a.deleted_at&&!a.archived);
+  const activeAccount=activeAccounts.find(a=>a.id===selectedId)??activeAccounts[0];
+  const currency=snapshot.settings.default_currency;
+  const preview = useMemo(()=>csvText.trim()?planCsvImport(csvText,snapshot,activeAccount?.id??''):null,[csvText,snapshot,activeAccount?.id]);
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -73,57 +58,17 @@ export function CsvImportDialog({
   };
 
   const handleConfirm = async () => {
-    if (!preview || preview.imported.length === 0) return;
-    const nowIso = new Date().toISOString();
-
-    let accountId = activeAccount?.id;
-    if (!accountId) {
-      const createdAcc: Account = {
-        id: crypto.randomUUID(),
-        name: 'Primary Account',
-        kind: 'Checking',
-        currency,
-        opening_balance_cents: 0,
-        archived: false,
-        created_at: nowIso,
-        updated_at: nowIso,
-        deleted_at: null,
-      };
-      await onCreateAccount(createdAcc);
-      accountId = createdAcc.id;
-    }
-
-    let categoryId = fallbackExpenseCategory?.id;
-    if (!categoryId) {
-      const createdCat: Category = {
-        id: crypto.randomUUID(),
-        name: 'General',
-        icon: 'tag',
-        color: 'cyan',
-        kind: 'Expense',
-        monthly_limit_cents: 50_000,
-        rollover_enabled: false,
-        created_at: nowIso,
-        updated_at: nowIso,
-        deleted_at: null,
-      };
-      await onCreateCategory(createdCat);
-      categoryId = createdCat.id;
-    }
-
-    const finalized = preview.imported.map((tx) => ({
-      ...tx,
-      account_id: tx.account_id === 'pending-account' ? accountId! : tx.account_id,
-      category_id: tx.category_id === 'pending-category' ? categoryId! : tx.category_id,
-    }));
-
-    await onImport(finalized);
-    setCsvText('');
-    onOpenChange(false);
+    if (!preview || preview.imported.length === 0 || preview.skippedRows.length || saving) return;
+    setSaving(true);setInputError('');
+    try {
+      await onImport(preview.imported,{accounts:preview.accounts,categories:preview.categories,expectedAccountId:preview.imported[0].account_id,expectedAccountName:preview.accountName,expectedCurrency:preview.currency,invalidRows:preview.skippedRows.length,expectedRows:preview.imported.length});
+      setCsvText('');onOpenChange(false);
+    }catch(error){setInputError(error instanceof Error?error.message:'Could not import CSV. No changes were saved.');}
+    finally{setSaving(false);}
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={value=>{if(!saving)onOpenChange(value);}}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Import Ledger CSV</DialogTitle>
@@ -133,7 +78,10 @@ export function CsvImportDialog({
         </DialogHeader>
 
         <div className="space-y-3">
+          <p className="text-xs text-zinc-400">Destination: {preview?.accountName || activeAccount?.name || 'New Primary Account'} ({preview?.currency ?? activeAccount?.currency ?? currency}). Rows without a currency use this denomination. All rows must validate before saving. Use JSON backup for full-account restoration.</p>
+          {activeAccounts.length>0 && <label className="block text-xs text-zinc-400">Destination account<select className="mt-1 block w-full rounded-md border border-white/20 bg-zinc-900 p-2 text-zinc-100" value={activeAccount?.id??''} disabled={saving} onChange={e=>{setSelectedId(e.target.value);setInputError('');}}>{activeAccounts.map(a=><option key={a.id} value={a.id}>{a.name} ({a.currency})</option>)}</select></label>}
           <input
+            disabled={saving}
             type="file"
             accept=".csv,text/csv"
             onChange={handleFile}
@@ -141,6 +89,7 @@ export function CsvImportDialog({
           />
 
           <textarea
+            disabled={saving}
             rows={6}
             value={csvText}
             onChange={(e) => {
@@ -163,16 +112,18 @@ export function CsvImportDialog({
               <div className="flex items-center gap-2">
                 <Badge variant="default">{preview.imported.length} valid rows</Badge>
                 {preview.skippedRows.length > 0 && (
-                  <Badge variant="warning">{preview.skippedRows.length} skipped</Badge>
+                  <Badge variant="warning">{preview.skippedRows.length} invalid</Badge>
                 )}
               </div>
+              {preview.skippedRows.length === 0 && (preview.accounts.length>0||preview.categories.length>0) && <p className="text-zinc-300">Will create {preview.accounts.length} account(s) and {preview.categories.length} categor{preview.categories.length===1?'y':'ies'} without budget limits, in one save.</p>}
+              {preview.skippedRows.length > 0 && <ul className="list-disc pl-4 text-amber-300">{preview.skippedRows.slice(0, 5).map(row => <li key={row.line}>Row {row.line}: {row.reason}</li>)}{preview.skippedRows.length > 5 && <li>{preview.skippedRows.length - 5} more skipped rows</li>}</ul>}
               {preview.imported.slice(0, 3).map((tx) => (
                 <div key={tx.id} className="flex justify-between text-zinc-300">
                   <span>
                     {tx.occurred_on} · {tx.merchant}
                   </span>
                   <span className="tabular-nums font-medium">
-                    {formatCents(tx.amount_cents, currency)}
+                    {formatCents(tx.amount_cents, preview.currency)}
                   </span>
                 </div>
               ))}
@@ -180,14 +131,14 @@ export function CsvImportDialog({
           )}
 
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            <Button variant="ghost" disabled={saving} onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button
-              disabled={!preview || preview.imported.length === 0}
+              disabled={saving || !preview || preview.imported.length === 0 || preview.skippedRows.length > 0}
               onClick={handleConfirm}
             >
-              Import {preview?.imported.length ?? 0} Rows
+              {saving ? 'Saving…' : `Import ${preview?.imported.length ?? 0} Rows`}
             </Button>
           </div>
         </div>

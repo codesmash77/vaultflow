@@ -326,7 +326,7 @@ export function PlanningView({
                     <Badge variant={rule.kind === 'Income' ? 'default' : 'info'}>{rule.kind}</Badge>
                   </div>
                   <p className="mt-1 text-xs text-zinc-400 tabular-nums">
-                    Next due: {rule.next_run_on} · {formatCents(rule.amount_cents, currency)}
+                    Next due: {rule.next_run_on} · {formatCents(rule.amount_cents, snapshot.accounts.find(a => a.id === rule.account_id)?.currency ?? currency)}
                   </p>
                 </div>
 
@@ -517,7 +517,7 @@ export function PlanningView({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="rule-amount">Amount ({currency})</Label>
+                  <Label htmlFor="rule-amount">Amount ({snapshot.accounts.find(a => a.id === ruleAccountId)?.currency ?? currency})</Label>
                   <Input
                     id="rule-amount"
                     value={ruleAmount}
