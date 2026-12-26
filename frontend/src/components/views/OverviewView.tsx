@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { excludedSummaryCurrencies } from '@/lib/summary-currency';
+import { summaryHasOverflow } from '@/lib/analytics';
 import { formatCents } from '@/lib/money';
 import { presentBudgetOverview } from '@/lib/budget-display';
 import type { LedgerSnapshot, MonthlySummary, Transaction } from '@/types/budget';
@@ -38,26 +39,28 @@ export function OverviewView({
 }: OverviewViewProps) {
   const currency = snapshot.settings.default_currency;
   const excludedCurrencies = excludedSummaryCurrencies(snapshot);
+  if(summaryHasOverflow(summary)) return <div className="space-y-4"><Card><CardHeader><CardTitle>Overview totals unavailable</CardTitle><CardDescription role="alert">One or more calculations exceed the exact supported cent range. Totals and charts are withheld rather than rounded to an incorrect amount. Records have not changed.</CardDescription></CardHeader><CardContent className="flex flex-wrap gap-2"><Button variant="outline" onClick={onGoToAccounts}>View account balances</Button><Button onClick={onOpenCreateTx}>Log transaction</Button></CardContent></Card><p className="text-sm text-zinc-400">Use Ledger, Budgets or Accounts to view and edit individual records.</p></div>;
+  const chartAmount=(value:number)=>formatCents(Math.round(value),currency);
   const categoryMap = new Map(snapshot.categories.map((c) => [c.id, c]));
 
-  const areaData = summary.daily_series
-    .filter((_, idx) => idx % 2 === 0 || idx === summary.daily_series.length - 1)
-    .map((pt) => ({
+  // Keep the fiscal day amounts intact. The chart may skip axis tick labels,
+  // not the records that determine income and expense telemetry.
+  const areaData = summary.daily_series.map((pt) => ({
       Day: pt.date.slice(5),
-      Income: Number((pt.income_cents / 100).toFixed(2)),
-      Expense: Number((pt.expense_cents / 100).toFixed(2)),
+      Income: pt.income_cents,
+      Expense: pt.expense_cents,
     }));
 
-  const sparkData = summary.daily_series.slice(0, 14).map((pt) => ({
-    day: pt.date.slice(8),
-    Net: Number((pt.cumulative_net_cents / 100).toFixed(2)),
+  const sparkData = summary.daily_series.map((pt) => ({
+    day: pt.date.slice(5),
+    Net: pt.cumulative_net_cents,
   }));
 
   const donutData = summary.categories
     .filter((c) => c.spent_cents > 0)
     .map((c) => ({
       name: c.category_name,
-      spent: Number((c.spent_cents / 100).toFixed(2)),
+      spent: c.spent_cents,
     }));
 
   const barListData = summary.categories
@@ -65,7 +68,7 @@ export function OverviewView({
     .slice(0, 5)
     .map((c) => ({
       name: c.category_name,
-      value: Number((c.spent_cents / 100).toFixed(2)),
+      value: c.spent_cents,
     }));
 
   const budget = presentBudgetOverview(snapshot, summary);
@@ -87,6 +90,7 @@ export function OverviewView({
 
   return (
     <div className="space-y-6">
+      <p className="text-xs text-zinc-400">Summary currency: {currency}. VaultFlow uses two decimal places for all denominations; no amounts are converted.</p>
       {excludedCurrencies.length > 0 && <p role="note" className="rounded-lg border border-amber-400/30 p-3 text-sm text-zinc-300">Summary and budgets in {currency} only. Excludes {excludedCurrencies.join(', ')} accounts and their transactions; no currency conversion. Separate account balances remain available in Accounts.</p>}
       {isBlankWorkspace && (
         <CardSpotlight spotlightColor="rgba(16, 185, 129, 0.18)">
@@ -115,18 +119,18 @@ export function OverviewView({
 
       {/* KPI Bento Grid (Aceternity + Tremor) */}
       <BentoGrid>
-        <CardSpotlight spotlightColor="rgba(16, 185, 129, 0.16)">
-          <div className="flex items-start justify-between">
-            <div>
+        <CardSpotlight className="vf-money-surface" spotlightColor="rgba(16, 185, 129, 0.16)">
+          <div className="vf-money-head flex items-start justify-between">
+            <div className="vf-money-flex">
               <p className="text-xs font-medium text-zinc-400">Net Liquid Balance</p>
-              <p className="mt-2 text-2xl font-bold tracking-tight text-zinc-50">
+              <p className="vf-money-wrap mt-2 text-2xl font-bold tracking-tight text-zinc-50">
                 <AnimatedNumber
                   value={summary.total_balance_cents}
                   formatter={(v) => formatCents(v, currency)}
                 />
               </p>
             </div>
-            <span className="rounded-xl bg-emerald-500/15 p-2 text-emerald-400">
+            <span className="vf-money-ornament rounded-xl bg-emerald-500/15 p-2 text-emerald-400">
               <Wallet className="h-4 w-4" />
             </span>
           </div>
@@ -141,64 +145,64 @@ export function OverviewView({
           </div>
         </CardSpotlight>
 
-        <CardSpotlight spotlightColor="rgba(34, 211, 238, 0.16)">
-          <div className="flex items-start justify-between">
-            <div>
+        <CardSpotlight className="vf-money-surface" spotlightColor="rgba(34, 211, 238, 0.16)">
+          <div className="vf-money-head flex items-start justify-between">
+            <div className="vf-money-flex">
               <p className="text-xs font-medium text-zinc-400">Monthly Income</p>
-              <p className="mt-2 text-2xl font-bold tracking-tight text-emerald-400">
+              <p className="vf-money-wrap mt-2 text-2xl font-bold tracking-tight text-emerald-400">
                 <AnimatedNumber
                   value={summary.total_income_cents}
                   formatter={(v) => formatCents(v, currency)}
                 />
               </p>
             </div>
-            <span className="rounded-xl bg-cyan-500/15 p-2 text-cyan-400">
+            <span className="vf-money-ornament rounded-xl bg-cyan-500/15 p-2 text-cyan-400">
               <ArrowUpRight className="h-4 w-4" />
             </span>
           </div>
           <p className="mt-4 text-xs text-zinc-400">
             Net savings:{' '}
-            <span className="tabular-nums font-medium text-zinc-200">
+            <span className="vf-money-wrap tabular-nums font-medium text-zinc-200">
               {formatCents(summary.net_savings_cents, currency)}
             </span>
           </p>
         </CardSpotlight>
 
-        <CardSpotlight spotlightColor="rgba(244, 63, 94, 0.16)">
-          <div className="flex items-start justify-between">
-            <div>
+        <CardSpotlight className="vf-money-surface" spotlightColor="rgba(244, 63, 94, 0.16)">
+          <div className="vf-money-head flex items-start justify-between">
+            <div className="vf-money-flex">
               <p className="text-xs font-medium text-zinc-400">Monthly Spend</p>
-              <p className="mt-2 text-2xl font-bold tracking-tight text-rose-400">
+              <p className="vf-money-wrap mt-2 text-2xl font-bold tracking-tight text-rose-400">
                 <AnimatedNumber
                   value={summary.total_expense_cents}
                   formatter={(v) => formatCents(v, currency)}
                 />
               </p>
             </div>
-            <span className="rounded-xl bg-rose-500/15 p-2 text-rose-400">
+            <span className="vf-money-ornament rounded-xl bg-rose-500/15 p-2 text-rose-400">
               <ArrowDownRight className="h-4 w-4" />
             </span>
           </div>
           <div className="mt-3 space-y-1.5">
-            <div className="flex justify-between text-[11px] text-zinc-400">
+            <div className="vf-money-pair flex justify-between text-[11px] text-zinc-400">
               <span>Configured envelope utilization</span>
-              <span className="tabular-nums text-zinc-200">{budget.ratio ? `${budget.ratio.text}%` : budget.kind === 'none' ? 'No limits set' : budget.kind === 'zero' ? 'Zero limit' : 'Unavailable'}</span>
+              <span className="vf-money-wrap tabular-nums text-zinc-200">{budget.ratio ? `${budget.ratio.text}%` : budget.kind === 'none' ? 'No limits set' : budget.kind === 'zero' ? 'Zero limit' : 'Unavailable'}</span>
             </div>
             {budget.ratio && <ProgressBar value={budget.ratio.progress} color={budget.ratio.progress > 90 ? 'rose' : 'cyan'} label="Configured budget utilization" />}
             {budget.kind === 'zero' && budget.budgetedSpentCents > 0 && <p className="text-xs text-rose-400">Spending exceeds the zero limit.</p>}
-            {budget.unbudgetedSpentCents > 0 && <p className="text-xs text-zinc-400">Unbudgeted spending: {formatCents(budget.unbudgetedSpentCents, currency)}</p>}
+            {budget.unbudgetedSpentCents > 0 && <p className="vf-money-wrap text-xs text-zinc-400">Unbudgeted spending: {formatCents(budget.unbudgetedSpentCents, currency)}</p>}
           </div>
         </CardSpotlight>
 
-        <CardSpotlight spotlightColor="rgba(139, 92, 246, 0.16)">
-          <div className="flex items-start justify-between">
-            <div>
+        <CardSpotlight className="vf-money-surface" spotlightColor="rgba(139, 92, 246, 0.16)">
+          <div className="vf-money-head flex items-start justify-between">
+            <div className="vf-money-flex">
               <p className="text-xs font-medium text-zinc-400">Savings Rate</p>
-              <p className="mt-2 text-2xl font-bold tracking-tight text-zinc-50 tabular-nums">
+              <p className="vf-money-wrap mt-2 text-2xl font-bold tracking-tight text-zinc-50 tabular-nums">
                 {(summary.savings_rate_bps / 100).toFixed(1)}%
               </p>
             </div>
-            <span className="rounded-xl bg-violet-500/15 p-2 text-violet-400">
+            <span className="vf-money-ornament rounded-xl bg-violet-500/15 p-2 text-violet-400">
               <PiggyBank className="h-4 w-4" />
             </span>
           </div>
@@ -240,9 +244,9 @@ export function OverviewView({
               index="Day"
               categories={['Income', 'Expense']}
               colors={['emerald', 'rose']}
-              valueFormatter={(number) =>
-                `$${Intl.NumberFormat('en-US', { minimumFractionDigits: 0 }).format(number)}`
-              }
+              valueFormatter={chartAmount}
+              intervalType="preserveStartEnd"
+              tickGap={12}
               yAxisWidth={56}
             /></ChartBoundary> : (
               <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-white/10 p-4 text-xs text-zinc-400">
@@ -270,13 +274,11 @@ export function OverviewView({
                   category="spent"
                   index="name"
                   colors={['cyan', 'emerald', 'amber', 'violet', 'indigo']}
-                  valueFormatter={(number) =>
-                    `$${Intl.NumberFormat('en-US', { minimumFractionDigits: 2 }).format(number)}`
-                  }
+                  valueFormatter={chartAmount}
                 /></ChartBoundary>
                 <BarList
                   data={barListData}
-                  valueFormatter={(number: number) => `$${number.toFixed(0)}`}
+                  valueFormatter={chartAmount}
                 />
               </>
             )}
@@ -330,20 +332,20 @@ export function OverviewView({
                     key={tx.id}
                     type="button"
                     onClick={() => onEditTransaction(tx)}
-                    className="flex w-full items-center justify-between rounded-xl border border-white/5 bg-zinc-950/60 px-3.5 py-2.5 text-left transition-colors hover:border-white/15 hover:bg-zinc-900"
+                    className="vf-money-pair flex w-full items-center justify-between rounded-xl border border-white/5 bg-zinc-950/60 px-3.5 py-2.5 text-left transition-colors hover:border-white/15 hover:bg-zinc-900"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-zinc-100">{tx.merchant}</p>
                       <p className="text-xs text-zinc-400">
                         {tx.occurred_on} · {cat?.name ?? tx.kind}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="vf-money-pair flex items-center gap-2">
                       <Badge variant={isIncome ? 'default' : isExpense ? 'secondary' : 'info'}>
                         {tx.kind}
                       </Badge>
                       <span
-                        className={`tabular-nums text-sm font-semibold ${
+                        className={`vf-money-wrap tabular-nums text-sm font-semibold ${
                           isIncome
                             ? 'text-emerald-400'
                             : isExpense
@@ -352,7 +354,7 @@ export function OverviewView({
                         }`}
                       >
                         {isExpense ? '-' : isIncome ? '+' : ''}
-                        {formatCents(tx.amount_cents, snapshot.accounts.find(a => a.id === tx.account_id)?.currency ?? currency)}
+                        {snapshot.accounts.find(a=>a.id===tx.account_id)?.currency ? formatCents(tx.amount_cents, snapshot.accounts.find(a=>a.id===tx.account_id)!.currency) + ' · ' + snapshot.accounts.find(a=>a.id===tx.account_id)!.currency : `${tx.amount_cents} stored cents · unknown currency`}
                       </span>
                     </div>
                   </button>

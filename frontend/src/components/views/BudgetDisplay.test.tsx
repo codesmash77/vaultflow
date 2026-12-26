@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { BudgetsView } from '@/components/views/BudgetsView';
 import { OverviewView } from '@/components/views/OverviewView';
@@ -63,5 +63,51 @@ describe('budget UI',()=>{
   expect(screen.getByText('Dining exceeded its zero monthly limit.')).toBeInTheDocument();
   expect(screen.getByRole('progressbar',{name:'Configured budget utilization'})).toHaveAttribute('aria-valuenow','44');
   expect(screen.getByRole('slider',{name:'Inspect day in pacing tracker'})).toBeInTheDocument();
+ });
+ it('withholds overflow summaries and charts while preserving all budget category controls',()=>{
+  const snapshot=fixture();snapshot.transactions[1].amount_cents=Number.MAX_SAFE_INTEGER;snapshot.transactions.push({...snapshot.transactions[1],id:'overflow',amount_cents:2});
+  const o=render(overview(snapshot));expect(screen.getByText('Overview totals unavailable')).toBeVisible();expect(screen.queryByText('Monthly Income')).not.toBeInTheDocument();o.unmount();
+  render(budgets(snapshot));expect(screen.getByText(/Budget totals and projections are unavailable/)).toBeVisible();expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'New Category'})).toBeEnabled();const edit=screen.getAllByRole('button',{name:/^Edit$/})[0];fireEvent.click(edit);expect(screen.getByRole('dialog')).toBeVisible();
+ });
+
+ it('rejects malformed dot-only or incorrect grouping instead of saving a zero budget',()=>{
+  const snapshot=fixture(),onSaveCategory=vi.fn();render(<BudgetsView snapshot={snapshot} summary={computeMonthlySummary(snapshot,2026,2,'2026-02-10')} onSaveCategory={onSaveCategory} onDeleteCategory={vi.fn()}/>);
+  fireEvent.click(screen.getAllByRole('button',{name:/^Edit$/})[0]);const input=screen.getByLabelText(/Monthly Limit/);
+  for(const amount of ['.','1,23']){fireEvent.change(input,{target:{value:amount}});fireEvent.click(screen.getByRole('button',{name:'Save Changes'}));expect(screen.getAllByText(/Commas are for valid thousands grouping/).length).toBeGreaterThan(0);expect(onSaveCategory).not.toHaveBeenCalled();}
+ });
+
+
+ it.each([Number.MAX_SAFE_INTEGER+1, 1.25, -1])('preserves invalid old budget %s until explicit replacement', async (stored)=>{
+  const snapshot=fixture(), onSaveCategory=vi.fn().mockResolvedValue(undefined);
+  snapshot.categories[0].monthly_limit_cents=stored;
+  render(<BudgetsView snapshot={snapshot} summary={computeMonthlySummary(snapshot,2026,2,'2026-02-10')} onSaveCategory={onSaveCategory} onDeleteCategory={vi.fn()}/>);
+  expect(screen.getByText(/Budget totals and projections are unavailable/)).toBeVisible();
+  const e=screen.getByRole('heading',{name:'Groceries'}).parentElement!.parentElement!.parentElement!;
+  fireEvent.click(within(e).getByRole('button',{name:'Edit'}));
+  const dialog=screen.getByRole('dialog');
+  fireEvent.change(within(dialog).getByLabelText('Category Name'),{target:{value:'Renamed Groceries'}});
+  expect(within(dialog).getByLabelText(/Monthly Limit/)).toHaveValue('');
+  fireEvent.click(within(dialog).getByRole('button',{name:'Save Changes'}));
+  expect(within(dialog).getByRole('alert')).toHaveTextContent('saved budget limit is invalid');
+  expect(onSaveCategory).not.toHaveBeenCalled();
+  expect(snapshot.categories[0].monthly_limit_cents).toBe(stored);
+  fireEvent.click(within(dialog).getByRole('button',{name:'Use no limit instead'}));
+  fireEvent.click(within(dialog).getByRole('button',{name:'Save Changes'}));
+  await waitFor(()=>expect(onSaveCategory).toHaveBeenCalledWith(expect.objectContaining({id:snapshot.categories[0].id,name:'Renamed Groceries',monthly_limit_cents:null})));
+  expect(snapshot.categories[0].monthly_limit_cents).toBe(stored);
+ });
+
+
+ it('accepts explicit zero as a deliberate correction rather than no limit',async()=>{
+  const snapshot=fixture(),onSaveCategory=vi.fn().mockResolvedValue(undefined);
+  snapshot.categories[0].monthly_limit_cents=Number.MAX_SAFE_INTEGER+1;
+  render(<BudgetsView snapshot={snapshot} summary={computeMonthlySummary(snapshot,2026,2,'2026-02-10')} onSaveCategory={onSaveCategory} onDeleteCategory={vi.fn()}/>);
+  const card=screen.getByRole('heading',{name:'Groceries'}).parentElement!.parentElement!.parentElement!;
+  fireEvent.click(within(card).getByRole('button',{name:'Edit'}));
+  const dialog=screen.getByRole('dialog');
+  fireEvent.change(within(dialog).getByLabelText(/Monthly Limit/),{target:{value:'0'}});
+  fireEvent.click(within(dialog).getByRole('button',{name:'Save Changes'}));
+  await waitFor(()=>expect(onSaveCategory).toHaveBeenCalledWith(expect.objectContaining({monthly_limit_cents:0})));
  });
 });

@@ -1,4 +1,4 @@
-import { assertLedgerBackup, MAX_BACKUP_INPUT_BYTES } from '@/lib/backup';
+import { assertLedgerBackup, MAX_BACKUP_INPUT_BYTES, serializeLedgerBackup } from '@/lib/backup';
 import { ConfirmRecordAction, type RecordAction } from '@/components/ui/confirm-record-action';
 import { PORTFOLIO_MODE } from '@/lib/mode';
 import { FiscalMonthStartControl } from '@/components/dashboard/FiscalMonthStartControl';
@@ -37,7 +37,7 @@ import {
 } from '@/components/ui/select';
 import type { ServerHealth } from '@/lib/api';
 import { computeAccountBalance } from '@/lib/analytics';
-import { formatCents, parseMoneyToCents } from '@/lib/money';
+import { AMOUNT_INPUT_HELP, centsToInputString, formatCents, parseMoneyToCents } from '@/lib/money';
 import type { SyncStatus } from '@/hooks/useBudgetStore';
 import type { Account, AccountKind, BudgetSettings, LedgerSnapshot } from '@/types/budget';
 
@@ -79,6 +79,13 @@ export function AccountsView({
   const [name, setName] = useState('');
   const [kind, setKind] = useState<AccountKind>('Checking');
   const [accountCurrency, setAccountCurrency] = useState(currency);
+  const currencyCodes = [...new Set(['USD', 'EUR', 'GBP', 'AED', 'INR',
+    currency, accountCurrency, ...snapshot.accounts.map(account => account.currency)])]
+    .filter(code => /^[A-Z]{3}$/i.test(code));
+  const defaultCurrencyLabel = (code: string) => ({
+    USD: 'USD ($)', EUR: 'EUR (€)', GBP: 'GBP (£)', INR: 'INR (₹)',
+  } as Record<string,string>)[code] ?? code;
+
   const [openingInput, setOpeningInput] = useState('0.00');
   const [backupFeedback, setBackupFeedback] = useState<string | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
@@ -88,10 +95,11 @@ export function AccountsView({
     balanceCents: computeAccountBalance(acc, snapshot.transactions),
   }));
 
-  const barListData = accountBalances.map((item) => ({
-    name: `${item.account.name} (${item.account.kind})`,
-    value: Math.max(Number((item.balanceCents / 100).toFixed(2)), 0),
+  const barListData = accountBalances.filter(item=>item.account.currency.toUpperCase()===currency.toUpperCase() && Number.isSafeInteger(item.balanceCents) && item.balanceCents>0).map((item) => ({
+    name: `${item.account.name} (${item.account.kind})`, value: item.balanceCents,
   }));
+  const excludedDistribution=accountBalances.some(item=>item.account.currency.toUpperCase()!==currency.toUpperCase());
+  const unavailableDistribution=accountBalances.some(item=>!Number.isSafeInteger(item.balanceCents));
 
   const openCreateAccount = () => {
     setEditingAccount(null);
@@ -109,14 +117,14 @@ export function AccountsView({
     setName(acc.name);
     setKind(acc.kind);
     setAccountCurrency(acc.currency);
-    setOpeningInput((acc.opening_balance_cents / 100).toFixed(2));
+    setOpeningInput(centsToInputString(acc.opening_balance_cents));
     setAccountDialogOpen(true);
   };
 
   const handleSaveAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     const openingCents = parseMoneyToCents(openingInput);
-    if (!name.trim() || openingCents === null) return;
+    if (!name.trim() || openingCents === null) { setAccountError(`Enter a name and valid opening balance. ${AMOUNT_INPUT_HELP}`); return; }
     const now = new Date().toISOString();
     try {
     await onSaveAccount({
@@ -159,10 +167,13 @@ export function AccountsView({
   };
 
   const handleExportJsonBackup = async () => {
-    try { if (onCheckExport) await onCheckExport(snapshot); }
+    let json: string;
+    try {
+      if (onCheckExport) await onCheckExport(snapshot);
+      json = serializeLedgerBackup(snapshot);
+    }
     catch (error) { setBackupFeedback(error instanceof Error ? error.message : 'Could not verify the ledger. No file was exported.'); return; }
     setBackupFeedback('');
-    const json = JSON.stringify(snapshot, null, 2);
     const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -225,13 +236,13 @@ export function AccountsView({
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {accountBalances.map(({ account, balanceCents }) => (
-            <CardSpotlight key={account.id}>
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-2.5">
-                  <span className="rounded-xl bg-cyan-500/15 p-2 text-cyan-400">
+            <CardSpotlight className="vf-money-surface" key={account.id}>
+              <div className="vf-money-head flex items-start justify-between">
+                <div className="vf-money-flex flex items-center gap-2.5">
+                  <span className="vf-money-ornament rounded-xl bg-cyan-500/15 p-2 text-cyan-400">
                     <Landmark className="h-4 w-4" />
                   </span>
-                  <div>
+                  <div className="vf-money-wrap">
                     <h3 className="text-sm font-semibold text-zinc-100">{account.name}</h3>
                     <p className="text-xs text-zinc-400">
                       {account.kind} · {account.currency}
@@ -258,7 +269,7 @@ export function AccountsView({
                 </div>
               </div>
               <p
-                className={`mt-4 text-2xl font-bold tracking-tight tabular-nums ${
+                className={`vf-money-wrap mt-4 text-2xl font-bold tracking-tight tabular-nums ${
                   balanceCents < 0 ? 'text-rose-400' : 'text-zinc-50'
                 }`}
               >
@@ -293,15 +304,17 @@ export function AccountsView({
         <Card className="lg:col-span-4">
           <CardHeader>
             <CardTitle>Positive Asset Distribution</CardTitle>
-            <CardDescription>Computed deterministically from ledger transactions</CardDescription>
+            <CardDescription>Positive known balances in {currency} only; no currency conversion.</CardDescription>
           </CardHeader>
           <CardContent>
+            {excludedDistribution && <p className="text-xs text-zinc-400">Accounts in other currencies are shown separately above, not compared in this distribution.</p>}
+            {unavailableDistribution && <p role="note" className="text-xs text-zinc-400">Balances outside the exact supported amount range are excluded.</p>}
             {barListData.length === 0 ? (
-              <p className="text-xs text-zinc-500">Add an account to view asset distribution.</p>
+              <p className="text-xs text-zinc-500">No positive exact {currency} balances to compare.</p>
             ) : (
               <BarList
                 data={barListData}
-                valueFormatter={(n: number) => `$${n.toLocaleString('en-US')}`}
+                valueFormatter={(n: number) => formatCents(Math.round(n),currency)}
               />
             )}
           </CardContent>
@@ -317,8 +330,8 @@ export function AccountsView({
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <Label>Default Currency</Label>
-              <p className="text-xs text-zinc-400">Summary, budgets and goals use this currency. Changing it does not convert amounts and is blocked while budget limits or goals exist.</p>
+              <Label htmlFor="vf-default-currency">Default Currency</Label>
+              <p id="vf-default-currency-policy" className="text-xs text-zinc-400">Summary, budgets and goals use this currency. VaultFlow always stores two decimal places, including currencies normally using a different number. Changing the currency does not convert amounts and is blocked while budget limits or goals exist.</p>
               <Select
                 value={snapshot.settings.default_currency}
                 onValueChange={(nextCurrency) =>
@@ -329,15 +342,11 @@ export function AccountsView({
                   }).catch((error: unknown) => setBackupFeedback(error instanceof Error ? error.message : "Could not save settings."))
                 }
               >
-                <SelectTrigger>
+                <SelectTrigger id="vf-default-currency" aria-describedby="vf-default-currency-policy">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="USD">USD ($)</SelectItem>
-                  <SelectItem value="EUR">EUR (€)</SelectItem>
-                  <SelectItem value="GBP">GBP (£)</SelectItem>
-                  <SelectItem value="AED">AED</SelectItem>
-                  <SelectItem value="INR">INR (₹)</SelectItem>
+                  {currencyCodes.map(code => <SelectItem key={code} value={code}>{defaultCurrencyLabel(code)}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -472,19 +481,16 @@ export function AccountsView({
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>Currency</Label>
+                <Label htmlFor="vf-account-currency">Currency</Label>
                 <Select value={accountCurrency} onValueChange={setAccountCurrency}>
-                  <SelectTrigger>
+                  <SelectTrigger id="vf-account-currency" aria-describedby="vf-account-currency-policy">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="USD">USD</SelectItem>
-                    <SelectItem value="EUR">EUR</SelectItem>
-                    <SelectItem value="GBP">GBP</SelectItem>
-                    <SelectItem value="AED">AED</SelectItem>
-                    <SelectItem value="INR">INR</SelectItem>
+                    {currencyCodes.map(code => <SelectItem key={code} value={code}>{code}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                <p id="vf-account-currency-policy" className="text-xs text-zinc-400">Amounts use two decimal places in the selected code. No currency conversion is performed.</p>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="acc-opening">Opening Balance</Label>

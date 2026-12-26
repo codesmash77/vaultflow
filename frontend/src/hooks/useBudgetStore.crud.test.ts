@@ -62,3 +62,25 @@ it('persists accounts, categories and limits, goals, and schedules offline, and 
     online.mockRestore();
   }
 });
+
+
+it('rejects invalid recurring legacy amounts before generation, advancement or persistence', async ()=>{
+  const fixture=createTestSnapshot(new Date(Date.UTC(2026,1,10)));
+  const template=fixture.recurring_rules[0];
+  fixture.recurring_rules=[0,-1,1.25,Number.NaN,Number.MAX_SAFE_INTEGER+1].map((amount_cents,index)=>({
+    ...template,id:'legacy-rule-'+index,amount_cents,next_run_on:'2026-02-02'
+  }));
+  await saveSnapshotAndQueue(fixture,[],true);
+  const online=vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
+  try {
+    const first=renderHook(()=>useBudgetStore());
+    await waitFor(()=>expect(first.result.current.hydrated).toBe(true),{timeout:10000});
+    for(const rule of fixture.recurring_rules) {
+      await expect(first.result.current.materializeRule(rule.id)).rejects.toThrow('recurring amount is invalid');
+    }
+    expect(first.result.current.snapshot).toEqual(fixture);
+    expect(await loadLocalSnapshot()).toEqual(fixture);
+    expect(await loadOutbox()).toEqual([]);
+    first.unmount();
+  } finally { online.mockRestore(); }
+},90000);

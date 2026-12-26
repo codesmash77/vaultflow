@@ -84,3 +84,15 @@ export function assertBackupRelations(snapshot: LedgerSnapshot): void {
     // materialize/edit path still explicitly requires an active account.
   }
 }
+
+/** JSON cannot represent NaN or infinities. Refuse instead of silently turning
+ * preexisting malformed IndexedDB amounts into null; finite legacy records
+ * are preserved as stored rather than being automatically repaired. */
+export function serializeLedgerBackup(snapshot: LedgerSnapshot): string {
+  return JSON.stringify(snapshot, (_key, value: unknown) => {
+    if (typeof value === 'number' && !Number.isFinite(value)) {
+      throw new Error('A stored ledger amount or numeric field is nonfinite. Correct the invalid record before exporting a complete JSON backup. No file was exported and your ledger was not changed.');
+    }
+    return value;
+  }, 2);
+}
