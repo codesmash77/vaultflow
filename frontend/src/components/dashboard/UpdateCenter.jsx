@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import './UpdateCenter.css';
 import {recentVerifiedReload} from '@/lib/reload-attempt';
 const EVENT='APP_COUNT_WINDOWS_FOR_UPDATE_V1';
-const VERSION='VF_BUILD_VERSION_V1',ACTIVE='VF_ACTIVE_COHORT_V1',CAPABILITY='VF_FORCE_CAPABILITY_V1',FORCE='VF_FORCE_UPDATE_V1';
+const VERSION='VF_BUILD_VERSION_V1',ACTIVE='VF_ACTIVE_COHORT_V1',CAPABILITY='VF_FORCE_CAPABILITY_V1',FORCE='VF_FORCE_UPDATE_EXPLICIT_V2';
 const release=typeof __PERSONAL_RELEASE__==='string'?__PERSONAL_RELEASE__:'development';
 const marker='app.update-request.v1',autoMarker='vaultflow-auto-update-v2';
 const initialText='Updates are checked automatically. Saved ledger data stays local; active forms are never interrupted.';
@@ -78,71 +78,78 @@ export function UpdateCenter({beforeReload,beforeAutoReload=beforeReload,getRelo
   return()=>{stopped=true;registration?.removeEventListener('updatefound',observe);observed?.removeEventListener('statechange',update);navigator.serviceWorker.removeEventListener('controllerchange',update);};
  },[]);
  useEffect(()=>{if(availableHint&&!staged.current){setWaiting(true);autoWake.current();}},[availableHint]);
- // Quiet automatic updates are explicitly enabled for this personal app.
- // Installing a verified package never reloads a dirty or unfocused window;
- // every automatic navigation gets a per-window loop guard and scroll marker.
+ // Detection is independent of permission to navigate. Automatic updates
+ // leave the root scope only for a single verified, visible clean window.
  useEffect(()=>{
   if(!('serviceWorker' in navigator))return;
-  let stopped=false,timer=0;
-  const visible=()=>!stopped&&document.visibilityState==='visible'&&navigator.onLine!==false&&!dialog.current?.open&&!staged.current;
+  const CHECK_MS=8000,APP_MS=2500,STARTUP_MS=1000,SCHEMA=1,SCOPE='/vf-handoff/v1/',HANDOFF='vf-natural-handoff-v1',ATTEMPT='vf-natural-attempt-v1';
+  let stopped=false,reloading=false,timer=0,due=Infinity,urgentPending=false,lastActivity=Date.now()-3000,composition=false;const pointers=new Set();
+  const visible=()=>!stopped&&document.visibilityState==='visible'&&navigator.onLine!==false;
+  const ready=()=>visible()&&document.hasFocus()&&!dialog.current?.open&&!staged.current&&!composition&&!pointers.size&&Date.now()-lastActivity>=1800;
   const defer=text=>{if(!stopped){setAutoDeferred(true);setWaiting(true);status('waiting',text);}};
   const safe=async()=>{
-   if(!visible())throw Error('Finish current work before the verified update reloads this window.');
+   if(!ready())throw Error('Finish current work before the verified update reloads this window.');
    await autoGuard.current?.();
-   if(!visible())throw Error('Finish current work before the verified update reloads this window.');
+   if(!ready())throw Error('Finish current work before the verified update reloads this window.');
   };
-  const navigate=async(target,nonce)=>{
-   await safe();
-   const reg=await navigator.serviceWorker.getRegistration(),active=await workerBuild(reg?.active),controller=await workerBuild(navigator.serviceWorker.controller);
-   if(active!==target||(controller!==target&&!(controller===null&&target===release)))throw Error('The exact new package is not active in this tab yet.');
-   await safe();
-   try{
-    const previous=JSON.parse(sessionStorage.getItem(autoMarker)||'null');
-    if(recentVerifiedReload(previous,target,release))throw Error('A verified reload was attempted recently. This window will retry automatically when safe. Saved ledger remains untouched.');
+  const info=async w=>{const value=await workerAsk(w,{type:VERSION});return /^([a-f0-9]{12})$/.test(value?.build||'')?value:null;};
+  const navigate=async(target,nonce,allowSame=false)=>{
+   await safe();const reg=await navigator.serviceWorker.getRegistration(),active=await info(reg?.active),controller=await info(navigator.serviceWorker.controller);
+   if(active?.build!==target||active.schema!==SCHEMA||(!allowSame&&active.previous!==release)||(controller?.build!==target&&!(allowSame&&controller===null&&target===release)))throw Error('The exact compatible new package is not active in this tab yet.');
+   if(await countWindows(reg.active)!==1)throw Error('Close other VaultFlow windows before automatic reopening.');
+   await safe();try{
+    const previous=JSON.parse(sessionStorage.getItem(autoMarker)||'null');if(recentVerifiedReload(previous,target,release))throw Error('A verified reload was attempted recently; saved ledger remains untouched.');
     sessionStorage.setItem(autoMarker,JSON.stringify({target,from:release,attemptedAt:Date.now(),scroll:Math.max(0,window.scrollY),context:reloadContext.current?.()}));
-   }catch(error){throw Error(error?.message||'Could not record a safe one-time reload.');}
-   const next=new URL(location.href);next.searchParams.set('vf-refresh',nonce);location.replace(next.href);
+   }catch(error){throw Error(error?.message||'Could not record a safe reload.');}
+   if(!ready())return;reloading=true;const next=new URL(location.href);next.searchParams.set('vf-refresh',nonce);location.replace(next.href);
   };
-  const run=async(urgent=false)=>{
-   if(!visible()||busyRef.current)return;
-   if(!urgent&&Date.now()-lastAutoCheck.current<18000)return;
-   lastAutoCheck.current=Date.now();busyRef.current=true;
-   let candidate=false;
+  const natural=async(reg,waiting,current,target)=>{
+   await safe();if(current?.schema!==SCHEMA||target?.schema!==SCHEMA||target.previous!==release||current.build!==release||reg.waiting!==waiting)throw Error('An exact compatible predecessor could not be verified. Close all VaultFlow windows and reopen safely.');
+   const ownership=await workerAsk(reg.active,{type:'VF_NATURAL_CLIENTS_V2'},2000);
+   if(!ownership?.own||ownership.build!==release)throw Error('Update ready · finish work and close other VaultFlow windows for a safe update.');
+   const proof=await workerAsk(waiting,{type:'VF_NATURAL_PREFLIGHT_V2',target:target.build,current:release,schema:SCHEMA},20000);
+   if(!proof?.ok||proof.build!==target.build||proof.scope!==SCOPE||!/^([a-f0-9]{12})$/.test(proof.bridge||'')||proof.schema!==SCHEMA)throw Error('Could not verify the complete compatible update. Close all windows and reopen safely.');
+   await safe();if(reg.waiting!==waiting)return;
+   const last=JSON.parse(sessionStorage.getItem(ATTEMPT)||'null');if(last?.target===target.build&&Number.isFinite(last.at)&&Date.now()-last.at<120000)throw Error('The verified update will retry when safe.');
+   const bridge=await Promise.race([navigator.serviceWorker.register(SCOPE+'sw.js',{scope:SCOPE,updateViaCache:'none'}),sleep(10000).then(()=>null)]);
+   if(!bridge||bridge.scope!==location.origin+SCOPE)throw Error('The verified update handoff is unavailable.');
+   const limit=Date.now()+10000;while(!bridge.active&&Date.now()<limit){if(!ready())return;await sleep(150);}
+   const w=bridge.active,id=await workerAsk(w,{type:'VF_BRIDGE_VERSION_V2'},5000);if(!id?.ok||id.id!==proof.bridge||id.scope!==SCOPE||bridge.active!==w)throw Error('The verified handoff identity changed.');
+   const final=await workerAsk(reg.active,{type:'VF_NATURAL_CLIENTS_V2'},2000);if(!final?.own||final.build!==release||reg.waiting!==waiting)throw Error('Another window opened. Your work is preserved.');
+   await safe();const url=location.pathname+location.search+location.hash,at=Date.now();
+   if(!['/','/index.html'].includes(location.pathname)||url.length>2048)return;
+   sessionStorage.setItem(autoMarker,JSON.stringify({target:target.build,from:release,attemptedAt:at,scroll:Math.max(0,window.scrollY),context:reloadContext.current?.()}));
+   sessionStorage.setItem(HANDOFF,JSON.stringify({from:release,target:target.build,url,at,schema:SCHEMA}));sessionStorage.setItem(ATTEMPT,JSON.stringify({target:target.build,at,result:'entered'}));
+   try{await safe();if(reg.waiting!==waiting)throw Error('The waiting update changed.');}catch(e){sessionStorage.removeItem(HANDOFF);sessionStorage.removeItem(autoMarker);throw e;}
+   if(!ready()){sessionStorage.removeItem(HANDOFF);sessionStorage.removeItem(autoMarker);return;}reloading=true;status('checking','Applying verified update…');location.replace(SCOPE);
+  };
+  const clear=()=>{clearTimeout(timer);timer=0;due=Infinity;};
+  const schedule=(ms=0)=>{if(reloading||!visible()){clear();return;}if(busyRef.current){urgentPending=true;ms=Math.max(APP_MS,ms);}const next=Date.now()+ms;if(timer&&due<=next)return;clear();due=next;timer=setTimeout(()=>{timer=0;due=Infinity;void run()},ms);};
+  const run=async()=>{
+   if(!visible()||reloading)return;if(busyRef.current){urgentPending=true;schedule(APP_MS);return;}
+   busyRef.current=true;let candidate=false;
    try{
-    let reg=await navigator.serviceWorker.getRegistration();if(!reg)return;
-    const active=await workerBuild(reg.active),controller=await workerBuild(navigator.serviceWorker.controller);
-    if(active&&active===controller&&active!==release){candidate=true;await navigate(active,token());return;}
-    if(active===release&&!navigator.serviceWorker.controller){candidate=true;await navigate(release,token());return;}
-    if(!active||active!==controller||active!==release)return;
-    let worker=reg.waiting;
-    if(!worker){await reg.update();await settle(reg.installing);worker=reg.waiting;}
-    if(!worker){if(!stopped)setAutoDeferred(false);return;}
-    candidate=true;await safe();
-    const proof=await forceProof(reg);if(!proof.ok)throw Error(proof.reason||'This waiting release cannot verify all retained windows.');
-    // Recheck immediately before reservation. User may start a finance form
-    // during download; activation itself retains its entire old cohort.
-    await safe();const confirmed=await forceProof(reg);
-    if(!confirmed.ok||confirmed.waiting!==proof.waiting||confirmed.current!==proof.current||confirmed.target!==proof.target)throw Error('The waiting verified package changed. It will be checked again.');
-    await safe();if(stopped)return;
-    const nonce=token(),result=await workerAsk(confirmed.waiting,{type:FORCE,currentBuild:confirmed.current,targetBuild:confirmed.target,token:nonce},60000);
-    if(result?.ok===false)throw Error(result.reason);
-    const end=Date.now()+60000;while(!stopped&&Date.now()<end){
-     const nowActive=await workerBuild(reg.active),nowController=await workerBuild(navigator.serviceWorker.controller);
-     if(nowActive===confirmed.target&&nowController===confirmed.target){await navigate(confirmed.target,nonce);return;}
-     await sleep(500);
-    }
-    if(!stopped)throw Error('A newer verified package is waiting; the active tab has not changed yet.');
-   }catch(error){if(candidate&&!stopped)defer(error?.message||'Verified update is deferred until this window is safe.');}
-   finally{busyRef.current=false;}
+    const reg=await navigator.serviceWorker.getRegistration();if(!reg)return;
+    if(visible()&&Date.now()-lastAutoCheck.current>=CHECK_MS){lastAutoCheck.current=Date.now();try{await reg.update();}catch{}}
+    if(!visible())return;const active=await info(reg.active),controller=await info(navigator.serviceWorker.controller);if(!visible())return;
+    if(active?.build&&active.build===controller?.build&&active.build!==release){candidate=true;await navigate(active.build,token());return;}
+    if(active?.build===release&&active.schema===SCHEMA&&!navigator.serviceWorker.controller){candidate=true;await navigate(release,token(),true);return;}
+    if(active?.build!==release||controller?.build!==release)return;
+    const waiting=reg.waiting;if(!waiting){if(!stopped)setAutoDeferred(false);return;}
+    candidate=true;const target=await info(waiting);if(target?.schema!==SCHEMA||target.previous!==release)throw Error('Update requires safe reopening · finish work and close all VaultFlow windows.');
+    if(!ready())throw Error('A verified update is waiting until your active work is saved.');
+    await natural(reg,waiting,active,target);
+   }catch(error){if(candidate&&!stopped&&visible())defer(error?.message||'Verified update is deferred until this window is safe.');}
+   finally{busyRef.current=false;const again=urgentPending;urgentPending=false;if(!stopped&&!reloading&&visible())schedule(again?0:Math.min(APP_MS,Math.max(0,CHECK_MS-(Date.now()-lastAutoCheck.current))));}
   };
-  const schedule=(urgent=false)=>{clearTimeout(timer);timer=setTimeout(()=>void run(urgent),600);};
-  const routine=()=>schedule(false),urgent=()=>schedule(true);autoWake.current=urgent;
-  const periodic=setInterval(()=>void run(),45000);
-  window.addEventListener('focus',routine);window.addEventListener('online',urgent);
-  document.addEventListener('visibilitychange',routine);document.addEventListener('focusout',routine);
-  navigator.serviceWorker.addEventListener('controllerchange',urgent);
-  timer=setTimeout(()=>void run(true),1800);
-  return()=>{stopped=true;autoWake.current=()=>{};clearInterval(periodic);clearTimeout(timer);window.removeEventListener('focus',routine);window.removeEventListener('online',urgent);document.removeEventListener('visibilitychange',routine);document.removeEventListener('focusout',routine);navigator.serviceWorker.removeEventListener('controllerchange',urgent);};
+  const wake=()=>{if(visible())schedule();else{clear();urgentPending=false;}};autoWake.current=wake;
+  const action=()=>{lastActivity=Date.now()},pd=e=>{pointers.add(e.pointerId);action()},pu=e=>{pointers.delete(e.pointerId);action()},cs=()=>{composition=true;action()},ce=()=>{composition=false;action()},blur=()=>pointers.clear();
+  for(const e of ['keydown','input','paste','drop','focusin','wheel','touchmove'])document.addEventListener(e,action,true);
+  document.addEventListener('pointerdown',pd,true);for(const e of ['pointerup','pointercancel'])document.addEventListener(e,pu,true);document.addEventListener('compositionstart',cs,true);document.addEventListener('compositionend',ce,true);
+  for(const e of ['focus','online','pageshow','offline'])window.addEventListener(e,wake);window.addEventListener('blur',blur);
+  document.addEventListener('visibilitychange',wake);document.addEventListener('focusout',wake);navigator.serviceWorker.addEventListener('controllerchange',wake);
+  schedule(STARTUP_MS);
+  return()=>{stopped=true;autoWake.current=()=>{};clear();for(const e of ['focus','online','pageshow','offline'])window.removeEventListener(e,wake);window.removeEventListener('blur',blur);document.removeEventListener('visibilitychange',wake);document.removeEventListener('focusout',wake);navigator.serviceWorker.removeEventListener('controllerchange',wake);for(const e of ['keydown','input','paste','drop','focusin','wheel','touchmove'])document.removeEventListener(e,action,true);document.removeEventListener('pointerdown',pd,true);for(const e of ['pointerup','pointercancel'])document.removeEventListener(e,pu,true);document.removeEventListener('compositionstart',cs,true);document.removeEventListener('compositionend',ce,true);};
  },[]);
 
  const open=async()=>{
