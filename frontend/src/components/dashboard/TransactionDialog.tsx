@@ -18,7 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch, Tabs, TabsList, TabsTrigger } from '@/components/ui/controls';
-import { parseMoneyToCents } from '@/lib/money';
+import { AMOUNT_INPUT_HELP, centsToInputString, parseMoneyToCents } from '@/lib/money';
 import type { Account, Category, Transaction, TransactionDependencies, TransactionKind } from '@/types/budget';
 
 interface TransactionDialogProps {
@@ -69,7 +69,7 @@ export function TransactionDialog({
     if (editing) {
       setKind(editing.kind);
       setMerchant(editing.merchant);
-      setAmountInput((editing.amount_cents / 100).toFixed(2));
+      setAmountInput(centsToInputString(editing.amount_cents));
       setAccountId(editing.account_id);
       setTransferAccountId(editing.transfer_account_id ?? activeAccounts[1]?.id ?? '');
       setCategoryId(editing.category_id);
@@ -106,7 +106,7 @@ export function TransactionDialog({
     e.preventDefault();
     const cents = parseMoneyToCents(amountInput);
     if (cents === null || cents <= 0) {
-      setError('Enter a valid positive amount (up to 2 decimal places).');
+      setError(`Enter a valid positive amount. ${AMOUNT_INPUT_HELP}`);
       return;
     }
     if (!merchant.trim()) {

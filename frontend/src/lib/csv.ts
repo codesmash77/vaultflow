@@ -1,4 +1,4 @@
-import { parseMoneyToCents } from '@/lib/money';
+import { AMOUNT_INPUT_HELP, parseMoneyToCents } from '@/lib/money';
 import type { Account, Category, LedgerSnapshot, Transaction, TransactionStatus } from '@/types/budget';
 
 export const MAX_CSV_INPUT_BYTES = 2 * 1024 * 1024;
@@ -86,7 +86,7 @@ function resolveRows(text:string,resolve:RowResolver,nowIso:string,existingIds:S
     try {
       if(c.length<7||c.length>10)throw new Error('Expected 7–10 VaultFlow CSV columns');
       if(!validCsvDate(c[1]))throw new Error('Invalid calendar date');
-      const cents=parseMoneyToCents(c[6]);if(cents===null||cents===0)throw new Error('Invalid amount');
+      const cents=parseMoneyToCents(c[6]);if(cents===null||cents===0)throw new Error(`Invalid amount. ${AMOUNT_INPUT_HELP}`);
       const raw=key(c[2]);if(raw==='transfer')throw new Error('CSV transfers have no destination account. Use JSON backup or enter a transfer manually.');
       if(raw&&raw!=='expense'&&raw!=='income')throw new Error('Unknown transaction kind');
       const kind=raw==='income'||(!raw&&cents>0)?'Income':'Expense';

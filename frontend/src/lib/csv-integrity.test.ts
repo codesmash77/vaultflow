@@ -28,4 +28,9 @@ describe('atomic CSV plan integrity',()=>{
    expect(planCsvImport(line({note:'"broken'}),b,'').skippedRows[0].reason).toBe('Unclosed CSV quote');
    const legacy=importTransactionsCsv(line({kind:'',amount:'7.50'}),'account','category',new Map());expect(legacy.imported[0].kind).toBe('Income');
  });
+ it('rejects malformed grouped CSV amount instead of relabeling, and accepts quoted valid thousands groups',()=>{
+   const b=createEmptySnapshot();const bad=planCsvImport(line({amount:'"1,23"'}),b,'');expect(bad.imported).toHaveLength(0);expect(bad.skippedRows[0].reason).toContain('Commas are for valid thousands grouping');
+   const valid=planCsvImport(line({amount:'"-1,234.56"'}),b,'');expect(valid.skippedRows).toEqual([]);expect(valid.imported[0].amount_cents).toBe(123456);
+ });
+
 });

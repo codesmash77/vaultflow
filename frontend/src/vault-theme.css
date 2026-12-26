@@ -34,3 +34,15 @@ html[data-vf-theme='light'] ::selection { color:#163a2a; background:#b8dfc5; }
 html[data-vf-theme='light'] :is(input:not([type='checkbox']):not([type='radio']),textarea,select,button[aria-haspopup='listbox']) { border-color:#6b8974; }
 html[data-vf-theme='light'] .vf-touch-dock [aria-current='page'] { background:#cbe2ca; border-color:#6b8974; color:#245233; }
 html[data-vf-theme='light'] :is(.vf-touch-button,.vf-touch-input,.vf-touch-select,.vf-touch-tab,.vf-switch-target,.vf-touch-icon-action):focus-visible { outline:2px solid #245233;outline-offset:2px; }
+
+/* Exact cent strings must never lose digits to a narrow card or a fixed icon.
+   Prefer a second line to ellipsis, clipping, or financial abbreviations. */
+.vf-money-surface, .vf-money-head, .vf-money-pair { min-inline-size:0;max-inline-size:100%; }
+.vf-money-head { gap:.5rem; }
+.vf-money-flex { flex:1 1 0;min-inline-size:0;max-inline-size:100%; }
+.vf-money-ornament { flex:none; }
+.vf-money-wrap, .vf-money-surface :is(p,span).tabular-nums {
+  min-inline-size:0;max-inline-size:100%;overflow-wrap:anywhere;white-space:normal;
+}
+.vf-money-pair { flex-wrap:wrap;gap:.35rem .75rem; }
+.vf-money-pair > * { min-inline-size:0;max-inline-size:100%; }

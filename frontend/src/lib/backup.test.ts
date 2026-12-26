@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { assertLedgerBackup } from '@/lib/backup';
+import { assertLedgerBackup, serializeLedgerBackup } from '@/lib/backup';
 import { createTestSnapshot } from '@/test/fixtures';
 
 it('accepts a complete exported snapshot and rejects incomplete or invalid amounts', () => {
@@ -32,4 +32,18 @@ it('accepts legitimate legacy transfer placeholder and archived history; ignores
  const inactive={...s.recurring_rules[0],id:'legacy-inactive-rule',account_id:s.accounts[1].id,active:false};s.recurring_rules.push(inactive);
  s.recurring_rules.push({...inactive,id:'legacy-inactive-transfer',kind:'Transfer',category_id:'legacy-placeholder'});
  const before=JSON.stringify(s);expect(()=>assertLedgerBackup(s)).not.toThrow();expect(JSON.stringify(s)).toBe(before);
+});
+
+
+it('preserves exact valid JSON serialization and rejects nonfinite legacy values without mutation',()=>{
+  const clean=createTestSnapshot(new Date('2026-02-10T00:00:00Z'));
+  expect(serializeLedgerBackup(clean)).toBe(JSON.stringify(clean,null,2));
+  for(const invalid of [Number.NaN,Infinity,-Infinity]) {
+    const fixture=structuredClone(clean); fixture.accounts[0].opening_balance_cents=invalid;
+    const before=structuredClone(fixture);
+    expect(()=>serializeLedgerBackup(fixture)).toThrow(/No file was exported and your ledger was not changed/);
+    expect(fixture).toEqual(before);
+  }
+  const finiteLegacy=structuredClone(clean);finiteLegacy.categories[0].monthly_limit_cents=0.25;
+  expect(serializeLedgerBackup(finiteLegacy)).toBe(JSON.stringify(finiteLegacy,null,2));
 });

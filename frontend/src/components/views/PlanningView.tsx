@@ -22,8 +22,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/controls';
-import { computeGoalProjection } from '@/lib/analytics';
-import { formatCents, parseMoneyToCents } from '@/lib/money';
+import { computeGoalProjection, goalHasInvalidAmounts } from '@/lib/analytics';
+import { AMOUNT_INPUT_HELP, centsToInputString, formatCents, parseMoneyToCents } from '@/lib/money';
 import type {
   LedgerSnapshot,
   RecurrenceCadence,
@@ -80,6 +80,7 @@ export function PlanningView({
 
   const openCreateGoal = () => {
     setEditingGoal(null);
+    setPlanningError('');
     setGoalName('');
     setGoalTarget('1000.00');
     setGoalSaved('0.00');
@@ -90,10 +91,11 @@ export function PlanningView({
 
   const openEditGoal = (goal: SavingsGoal) => {
     setEditingGoal(goal);
+    setPlanningError(goalHasInvalidAmounts(goal) ? 'Invalid legacy amounts need explicit replacement, not a blank field. Nothing has been changed.' : '');
     setGoalName(goal.name);
-    setGoalTarget((goal.target_cents / 100).toFixed(2));
-    setGoalSaved((goal.saved_cents / 100).toFixed(2));
-    setGoalMonthly((goal.monthly_contribution_cents / 100).toFixed(2));
+    setGoalTarget(centsToInputString(goal.target_cents));
+    setGoalSaved(centsToInputString(goal.saved_cents));
+    setGoalMonthly(centsToInputString(goal.monthly_contribution_cents));
     setGoalTargetDate(goal.target_date ?? '');
     setGoalDialogOpen(true);
   };
@@ -115,7 +117,7 @@ export function PlanningView({
     setRuleMerchant(rule.template_merchant);
     setPlanningError('');
     setRuleKind(rule.kind === 'Transfer' ? 'Expense' : rule.kind);
-    setRuleAmount((rule.amount_cents / 100).toFixed(2));
+    setRuleAmount(centsToInputString(rule.amount_cents));
     setRuleCadence(rule.cadence);
     setRuleAccountId(rule.account_id);
     setRuleCategoryId(rule.category_id);
@@ -125,9 +127,12 @@ export function PlanningView({
 
   const handleContribution = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!contributingGoal) return;
+    if (!contributingGoal || goalHasInvalidAmounts(contributingGoal)) return;
     const cents = parseMoneyToCents(deltaAmount);
-    if (cents === null || cents <= 0) return;
+    if (cents === null || cents <= 0 || !Number.isSafeInteger(contributingGoal.saved_cents + cents)) {
+      setPlanningError(`Enter a positive contribution that keeps the saved goal amount within the exact supported cent range. Nothing was saved. ${AMOUNT_INPUT_HELP}`); return;
+    }
+    setPlanningError('');
     await onSaveGoal({
       ...contributingGoal,
       saved_cents: contributingGoal.saved_cents + cents,
@@ -139,9 +144,12 @@ export function PlanningView({
   const handleSaveGoal = async (e: React.FormEvent) => {
     e.preventDefault();
     const targetCents = parseMoneyToCents(goalTarget);
-    const savedCents = parseMoneyToCents(goalSaved) ?? 0;
-    const monthlyCents = parseMoneyToCents(goalMonthly) ?? 0;
-    if (!goalName.trim() || targetCents === null || targetCents <= 0 || savedCents < 0) return;
+    const savedCents = goalSaved.trim() ? parseMoneyToCents(goalSaved) : editingGoal && (!Number.isSafeInteger(editingGoal.saved_cents)||editingGoal.saved_cents<0) ? null : 0;
+    const monthlyCents = goalMonthly.trim() ? parseMoneyToCents(goalMonthly) : editingGoal && (!Number.isSafeInteger(editingGoal.monthly_contribution_cents)||editingGoal.monthly_contribution_cents<0) ? null : 0;
+    if (!goalName.trim() || targetCents === null || targetCents <= 0 || savedCents === null || monthlyCents === null || savedCents < 0 || monthlyCents < 0) {
+      setPlanningError(`Enter a target and nonnegative amounts within the exact supported cent range. Invalid legacy amounts need explicit replacement, not a blank field. Nothing was saved. ${AMOUNT_INPUT_HELP}`); return;
+    }
+    setPlanningError('');
     const now = new Date().toISOString();
     await onSaveGoal({
       id: editingGoal?.id ?? crypto.randomUUID(),
@@ -164,7 +172,7 @@ export function PlanningView({
     const accountId = ruleAccountId || activeAccounts[0]?.id;
     const categoryId = activeCategories.find((c) => c.id === ruleCategoryId && c.kind === ruleKind)?.id;
     if (!ruleMerchant.trim() || amountCents === null || amountCents <= 0 || !accountId || !categoryId || !ruleNextRun) {
-      setPlanningError('Enter a name, positive amount, next date, active account, and a matching category.');
+      setPlanningError(`Enter a name, positive amount, next date, active account, and a matching category. ${AMOUNT_INPUT_HELP}`);
       return;
     }
     const now = new Date().toISOString();
@@ -217,10 +225,11 @@ export function PlanningView({
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {activeGoals.map((goal) => {
+            const invalidGoal=goalHasInvalidAmounts(goal);
             const proj = computeGoalProjection(goal);
             const pct = Math.round(proj.progress_bps / 100);
             return (
-              <CardSpotlight key={goal.id}>
+              <CardSpotlight className="vf-money-surface" key={goal.id}>
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-2.5">
                     <span className="rounded-xl bg-emerald-500/15 p-2 text-emerald-400">
@@ -229,7 +238,7 @@ export function PlanningView({
                     <div>
                       <h3 className="text-sm font-semibold text-zinc-100">{goal.name}</h3>
                       <p className="text-xs text-zinc-400">
-                        {proj.completed
+                        {invalidGoal ? 'Goal progress unavailable' : proj.completed
                           ? 'Goal reached!'
                           : proj.estimated_months !== null
                             ? `Est. ${proj.estimated_months} mo remaining`
@@ -238,7 +247,7 @@ export function PlanningView({
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
-                    <Badge variant={proj.completed ? 'default' : 'info'}>{pct}%</Badge>
+                    <Badge variant={invalidGoal ? 'secondary' : proj.completed ? 'default' : 'info'}>{invalidGoal?'Unavailable':`${pct}%`}</Badge>
                     <Button
                       size="icon"
                       variant="ghost"
@@ -259,26 +268,28 @@ export function PlanningView({
                 </div>
 
                 <div className="mt-4 space-y-2">
-                  <div className="flex justify-between text-xs tabular-nums">
-                    <span className="font-semibold text-emerald-400">
+                  <div className="vf-money-pair flex justify-between text-xs tabular-nums">
+                    <span className="vf-money-wrap font-semibold text-emerald-400">
                       {formatCents(goal.saved_cents, currency)}
                     </span>
-                    <span className="text-zinc-400">
+                    <span className="vf-money-wrap text-zinc-400">
                       Target: {formatCents(goal.target_cents, currency)}
                     </span>
                   </div>
-                  <ProgressBar value={pct} color="emerald" label={`${goal.name} progress`} />
+                  {invalidGoal ? <p role="note" className="text-xs text-zinc-300">Saved goal amounts are invalid or outside the exact range. Progress is withheld; edit the amounts explicitly to correct them.</p> : <ProgressBar value={pct} color="emerald" label={`${goal.name} progress`} />}
                 </div>
 
-                <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
-                  <span className="text-xs text-zinc-400 tabular-nums">
+                <div className="vf-money-pair mt-4 flex items-center justify-between border-t border-white/10 pt-3">
+                  <span className="vf-money-wrap text-xs text-zinc-400 tabular-nums">
                     Plan: {formatCents(goal.monthly_contribution_cents, currency)}/mo
                   </span>
                   <Button
                     size="sm"
                     variant="outline"
+                    disabled={invalidGoal}
                     onClick={() => {
                       setContributingGoal(goal);
+                      setPlanningError('');
                       setDeltaAmount('100.00');
                     }}
                   >
@@ -384,6 +395,7 @@ export function PlanningView({
             <DialogDescription>{contributingGoal?.name}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleContribution} className="space-y-4">
+            {planningError && <p role="alert" className="text-sm text-rose-400">{planningError}</p>}
             <div className="space-y-1.5">
               <Label htmlFor="contrib-amt">Contribution Amount ({currency})</Label>
               <Input
@@ -413,6 +425,7 @@ export function PlanningView({
             <DialogDescription>Set a target and monthly contribution plan</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSaveGoal} className="space-y-4">
+            {planningError && <p role="alert" className="text-sm text-rose-400">{planningError}</p>}
             <div className="space-y-1.5"><Label htmlFor="goal-deadline">Target Date (optional)</Label><Input id="goal-deadline" type="date" value={goalTargetDate} onChange={(e) => setGoalTargetDate(e.target.value)} /></div>
             <div className="space-y-1.5">
               <Label htmlFor="goal-name">Goal Name</Label>

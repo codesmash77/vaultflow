@@ -23,7 +23,8 @@ import {
 } from '@/components/ui/select';
 import { Progress, Switch } from '@/components/ui/controls';
 import { excludedSummaryCurrencies } from '@/lib/summary-currency';
-import { formatCents, parseMoneyToCents } from '@/lib/money';
+import { summaryHasOverflow } from '@/lib/analytics';
+import { AMOUNT_INPUT_HELP, centsToInputString, formatCents, parseMoneyToCents } from '@/lib/money';
 import { presentEnvelope } from '@/lib/budget-display';
 import type { Category, CategoryKind, LedgerSnapshot, MonthlySummary } from '@/types/budget';
 
@@ -41,6 +42,7 @@ export function BudgetsView({
   onDeleteCategory,
 }: BudgetsViewProps) {
   const currency = snapshot.settings.default_currency;
+  const overflow=summaryHasOverflow(summary);
   const excludedCurrencies = excludedSummaryCurrencies(snapshot);
   const categoryLookup = new Map(snapshot.categories.map((c) => [c.id, c]));
   const incomeCategories = snapshot.categories.filter(
@@ -51,6 +53,9 @@ export function BudgetsView({
   const [editingCat, setEditingCat] = useState<Category | null>(null);
   const [editName, setEditName] = useState('');
   const [limitInput, setLimitInput] = useState('');
+  const [clearInvalidLimit, setClearInvalidLimit] = useState(false);
+  const editingInvalidLimit = Boolean(editingCat?.kind === 'Expense' && editingCat.monthly_limit_cents !== null &&
+    (!Number.isSafeInteger(editingCat.monthly_limit_cents) || editingCat.monthly_limit_cents < 0));
   const [newCatOpen, setNewCatOpen] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [newCatKind, setNewCatKind] = useState<CategoryKind>('Expense');
@@ -72,16 +77,19 @@ export function BudgetsView({
     });
   };
 
-  const chartData = summary.categories.filter((env) => categoryLookup.get(env.category_id)?.monthly_limit_cents != null).map((cat) => ({
+  const chartData = overflow ? [] : summary.categories.filter((env) => categoryLookup.get(env.category_id)?.monthly_limit_cents != null).map((cat) => ({
     Category: cat.category_name,
-    Spent: Number((cat.spent_cents / 100).toFixed(2)),
-    'Effective Limit': Number((cat.effective_limit_cents / 100).toFixed(2)),
+    Spent: cat.spent_cents,
+    'Effective Limit': cat.effective_limit_cents,
   }));
 
   const openEditor = (cat: Category) => {
+    setSaveError('');
     setEditingCat(cat);
     setEditName(cat.name);
-    setLimitInput(cat.monthly_limit_cents === null ? '' : (cat.monthly_limit_cents / 100).toFixed(2));
+    setClearInvalidLimit(false);
+    const stored=cat.monthly_limit_cents;
+    setLimitInput(stored === null || !Number.isSafeInteger(stored) || stored < 0 ? '' : centsToInputString(stored));
   };
 
   const [saveError, setSaveError] = useState('');
@@ -97,8 +105,12 @@ export function BudgetsView({
   const handleSaveLimit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCat || !editName.trim()) return;
+    if (editingInvalidLimit && !limitInput.trim() && !clearInvalidLimit) {
+      setSaveError('The saved budget limit is invalid. Enter a nonnegative replacement or explicitly choose no limit. No record was changed.');
+      return;
+    }
     const cents = limitInput.trim() ? parseMoneyToCents(limitInput) : null;
-    if (limitInput.trim() && (cents === null || cents < 0)) return;
+    if (limitInput.trim() && (cents === null || cents < 0)) { setSaveError(`Enter a nonnegative budget limit or leave it blank. ${AMOUNT_INPUT_HELP}`); return; }
     if (!await saveCategory({
       ...editingCat,
       name: editName.trim(),
@@ -112,7 +124,7 @@ export function BudgetsView({
     e.preventDefault();
     const limitCents = newCatKind === 'Income' || !newCatLimit.trim() ? null : parseMoneyToCents(newCatLimit);
     if (!newCatName.trim() || (newCatKind === 'Expense' && newCatLimit.trim() && (limitCents === null || limitCents < 0))) {
-      return;
+      setSaveError(`Enter a name and nonnegative budget limit or leave the limit blank. ${AMOUNT_INPUT_HELP}`); return;
     }
     const now = new Date().toISOString();
     if (!await saveCategory({
@@ -144,7 +156,7 @@ export function BudgetsView({
             Configure category limits, rollover carry-overs, and burn-rate alerts
           </p>
         </div>
-        <Button size="sm" onClick={() => setNewCatOpen(true)}>
+        <Button size="sm" onClick={() => {setSaveError('');setNewCatOpen(true);}}>
           <Plus className="h-3.5 w-3.5" /> New Category
         </Button>
       </div>
@@ -157,12 +169,12 @@ export function BudgetsView({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {chartData.length === 0 ? (
+          {overflow ? <p role="alert" className="text-sm text-zinc-300">Budget totals and projections are unavailable because one or more calculations exceed the exact supported cent range. Category controls and saved amounts remain available.</p> : chartData.length === 0 ? (
             <div className="flex h-48 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-white/10 text-center">
               <p className="text-xs text-zinc-400">
                 {summary.categories.length === 0 ? 'No expense categories yet. Add categories like Groceries, Rent, or Dining.' : 'No monthly limits set. Spending is still tracked in the categories below.'}
               </p>
-              {summary.categories.length === 0 && <Button size="sm" variant="outline" onClick={() => setNewCatOpen(true)}>
+              {summary.categories.length === 0 && <Button size="sm" variant="outline" onClick={() => {setSaveError('');setNewCatOpen(true);}}>
                 <Plus className="h-3.5 w-3.5" /> Create First Category
               </Button>}
             </div>
@@ -173,7 +185,7 @@ export function BudgetsView({
               index="Category"
               categories={['Spent', 'Effective Limit']}
               colors={['cyan', 'zinc']}
-              valueFormatter={(n) => `$${n.toFixed(0)}`}
+              valueFormatter={(n) => formatCents(Math.round(n),currency)}
               yAxisWidth={52}
             /></ChartBoundary>
           )}
@@ -184,29 +196,29 @@ export function BudgetsView({
         {summary.categories.map((env) => {
           const cat = categoryLookup.get(env.category_id);
           if (!cat) return null;
-          const display = presentEnvelope(cat, env);
+          const display = overflow ? null : presentEnvelope(cat, env);
 
           return (
-            <CardSpotlight key={env.category_id}>
-              <div className="flex items-start justify-between gap-2">
-                <div>
+            <CardSpotlight className="vf-money-surface" key={env.category_id}>
+              <div className="vf-money-head flex items-start justify-between gap-2">
+                <div className="vf-money-flex">
                   <h4 className="text-sm font-semibold text-zinc-100">{env.category_name}</h4>
-                  <p className="mt-0.5 text-xs text-zinc-400">
+                  {display && <p className="mt-0.5 text-xs text-zinc-400">
                     Projected period end:{' '}
-                    <span className="tabular-nums text-zinc-200">
+                    <span className="vf-money-wrap tabular-nums text-zinc-200">
                       {formatCents(env.projected_cents, currency)}
                     </span>
-                  </p>
+                  </p>}
                 </div>
-                <Badge variant={display.badge}>{display.label}</Badge>
+                {display ? <Badge variant={display.badge}>{display.label}</Badge> : <Badge variant="secondary">Totals unavailable</Badge>}
               </div>
 
-              <div className="mt-4 space-y-2">
-                <div className="flex items-baseline justify-between text-xs">
-                  <span className="tabular-nums font-semibold text-zinc-100">
+              {display ? <div className="mt-4 space-y-2">
+                <div className="vf-money-pair flex items-baseline justify-between text-xs">
+                  <span className="vf-money-wrap tabular-nums font-semibold text-zinc-100">
                     {formatCents(env.spent_cents, currency)}
                   </span>
-                  <span className="tabular-nums text-zinc-400">
+                  <span className="vf-money-wrap tabular-nums text-zinc-400">
                     {display.kind === 'unlimited' ? 'Tracked without limit' : <>of {formatCents(env.effective_limit_cents, currency)}</>}
                   </span>
                 </div>
@@ -224,11 +236,11 @@ export function BudgetsView({
                   {env.spent_cents > 0 ? 'Spending exceeds the zero limit; utilization has no percentage.' : 'No spending against the zero limit.'}
                 </p>}
                 {env.rollover_cents > 0 && (
-                  <p className="text-[11px] text-emerald-400 tabular-nums">
+                  <p className="vf-money-wrap text-[11px] text-emerald-400 tabular-nums">
                     +{formatCents(env.rollover_cents, currency)} rolled over from previous period
                   </p>
                 )}
-              </div>
+              </div> : <p className="vf-money-wrap mt-4 text-xs text-zinc-300">Saved limit: {cat.monthly_limit_cents===null?'No limit':formatCents(cat.monthly_limit_cents,currency)}</p>}
 
               <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
                 <label className="flex items-center gap-2 text-xs text-zinc-300">
@@ -307,6 +319,7 @@ export function BudgetsView({
             <DialogDescription>{editingCat?.kind} category</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSaveLimit} className="space-y-4">
+            {saveError && <p role="alert" className="text-sm text-rose-400">{saveError}</p>}
             <div className="space-y-1.5">
               <Label htmlFor="edit-cat-name">Category Name</Label>
               <Input
@@ -322,10 +335,15 @@ export function BudgetsView({
                 <Input
                   id="cat-limit"
                   value={limitInput}
-                  onChange={(e) => setLimitInput(e.target.value)}
+                  onChange={(e) => { setLimitInput(e.target.value); setClearInvalidLimit(false); }}
                   className="tabular-nums"
                 />
-                <p className="text-xs text-zinc-400">Leave blank for no limit; enter 0 for a zero-spend limit.</p>
+                {editingInvalidLimit ? <>
+                  <p className="text-xs text-zinc-400">The saved budget limit is invalid. Enter a nonnegative replacement or deliberately choose no limit. The saved record stays unchanged until you save.</p>
+                  <Button type="button" size="sm" variant="outline" aria-pressed={clearInvalidLimit} onClick={() => { setLimitInput(''); setClearInvalidLimit(true); setSaveError(''); }}>
+                    Use no limit instead
+                  </Button>
+                </> : <p className="text-xs text-zinc-400">Leave blank for no limit; enter 0 for a zero-spend limit.</p>}
               </div>
             )}
             <div className="flex justify-end gap-2">
@@ -345,6 +363,7 @@ export function BudgetsView({
             <DialogDescription>Add an expense envelope or income stream</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateCategory} className="space-y-4">
+            {saveError && <p role="alert" className="text-sm text-rose-400">{saveError}</p>}
             <div className="space-y-1.5">
               <Label>Type</Label>
               <Select value={newCatKind} onValueChange={(v) => setNewCatKind(v as CategoryKind)}>

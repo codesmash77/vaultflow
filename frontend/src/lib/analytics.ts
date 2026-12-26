@@ -15,20 +15,32 @@ import type {
 
 import { fiscalLedgerRange, shiftedLedgerMonth } from '@/lib/calendar';
 
-export function computeAccountBalance(account: Account, transactions: Transaction[]): number {
-  let balance = account.opening_balance_cents;
+// NaN is an internal unavailable marker only, never a persisted amount.
+const exactNumber = (value: bigint): number => value <= BigInt(Number.MAX_SAFE_INTEGER) && value >= BigInt(Number.MIN_SAFE_INTEGER) ? Number(value) : Number.NaN;
+function computeAccountBalanceExact(account: Account, transactions: Transaction[]): bigint | null {
+  if (!Number.isSafeInteger(account.opening_balance_cents)) return null;
+  let balance = BigInt(account.opening_balance_cents);
   for (const tx of transactions) {
-    if (tx.deleted_at) continue;
-    if (tx.kind === 'Income' && tx.account_id === account.id) {
-      balance += tx.amount_cents;
-    } else if (tx.kind === 'Expense' && tx.account_id === account.id) {
-      balance -= tx.amount_cents;
-    } else if (tx.kind === 'Transfer') {
-      if (tx.account_id === account.id) balance -= tx.amount_cents;
-      if (tx.transfer_account_id === account.id) balance += tx.amount_cents;
+    if (tx.deleted_at || (tx.account_id !== account.id && tx.transfer_account_id !== account.id)) continue;
+    if (!Number.isSafeInteger(tx.amount_cents) || tx.amount_cents <= 0) return null;
+    const amount = BigInt(tx.amount_cents);
+    if (tx.kind === 'Income' && tx.account_id === account.id) balance += amount;
+    else if (tx.kind === 'Expense' && tx.account_id === account.id) balance -= amount;
+    else if (tx.kind === 'Transfer') {
+      if (tx.account_id === account.id) balance -= amount;
+      if (tx.transfer_account_id === account.id) balance += amount;
     }
   }
   return balance;
+}
+export function computeAccountBalance(account: Account, transactions: Transaction[]): number {
+  const balance=computeAccountBalanceExact(account,transactions);
+  return balance===null?Number.NaN:exactNumber(balance);
+}
+export function summaryHasOverflow(summary: MonthlySummary): boolean {
+  return ![summary.total_income_cents,summary.total_expense_cents,summary.net_savings_cents,summary.savings_rate_bps,summary.total_budget_limit_cents,summary.total_balance_cents,
+    ...summary.categories.flatMap(c=>[c.spent_cents,c.limit_cents,c.rollover_cents,c.effective_limit_cents,c.remaining_cents,c.projected_cents,c.utilization_bps]),
+    ...summary.daily_series.flatMap(d=>[d.income_cents,d.expense_cents,d.cumulative_net_cents])].every(Number.isSafeInteger);
 }
 
 function daysInMonth(year: number, month: number): number {
@@ -56,12 +68,13 @@ export function computeMonthlySummary(
   const previousDates = new Set(previousRange.dates);
   const elapsedRatioBps = Math.trunc((elapsedDays * 10_000) / totalDays);
 
-  let totalIncome = 0;
-  let totalExpense = 0;
-  const spentByCategory = new Map<string, number>();
-  const prevSpentByCategory = new Map<string, number>();
-  const dailyIncome = new Map<string, number>();
-  const dailyExpense = new Map<string, number>();
+  let totalIncome = 0n;
+  let totalExpense = 0n;
+  let invalidAmount=false;
+  const spentByCategory = new Map<string, bigint>();
+  const prevSpentByCategory = new Map<string, bigint>();
+  const dailyIncome = new Map<string, bigint>();
+  const dailyExpense = new Map<string, bigint>();
 
   // Never add unlike currency units. Account records are the authoritative
   // denomination for both current balances and historical transaction amounts.
@@ -69,45 +82,46 @@ export function computeMonthlySummary(
   for (const tx of snapshot.transactions) {
     if (tx.deleted_at || !summaryAccountIds.has(tx.account_id)) continue;
     const date = tx.occurred_on;
+    if (!dates.has(date) && !previousDates.has(date)) continue;
+    if (!Number.isSafeInteger(tx.amount_cents) || tx.amount_cents <= 0) { invalidAmount=true; continue; }
+    const amount=BigInt(tx.amount_cents);
     if (dates.has(date)) {
       if (tx.kind === 'Income') {
-        totalIncome += tx.amount_cents;
-        dailyIncome.set(date, (dailyIncome.get(date) ?? 0) + tx.amount_cents);
+        totalIncome += amount;
+        dailyIncome.set(date, (dailyIncome.get(date) ?? 0n) + amount);
       } else if (tx.kind === 'Expense') {
-        totalExpense += tx.amount_cents;
-        spentByCategory.set(tx.category_id, (spentByCategory.get(tx.category_id) ?? 0) + tx.amount_cents);
-        dailyExpense.set(date, (dailyExpense.get(date) ?? 0) + tx.amount_cents);
+        totalExpense += amount;
+        spentByCategory.set(tx.category_id, (spentByCategory.get(tx.category_id) ?? 0n) + amount);
+        dailyExpense.set(date, (dailyExpense.get(date) ?? 0n) + amount);
       }
     } else if (previousDates.has(date) && tx.kind === 'Expense') {
-      prevSpentByCategory.set(tx.category_id, (prevSpentByCategory.get(tx.category_id) ?? 0) + tx.amount_cents);
+      prevSpentByCategory.set(tx.category_id, (prevSpentByCategory.get(tx.category_id) ?? 0n) + amount);
     }
   }
 
   const netSavings = totalIncome - totalExpense;
-  const savingsRateBps = totalIncome > 0 ? Math.trunc((netSavings * 10_000) / totalIncome) : 0;
+  const savingsRateBps = totalIncome > 0n ? netSavings * 10_000n / totalIncome : 0n;
 
-  let totalBudgetLimit = 0;
+  let totalBudgetLimit = 0n;
   const categories: CategoryEnvelopeSummary[] = [];
 
   for (const cat of snapshot.categories) {
     if (cat.deleted_at || cat.kind !== 'Expense') continue;
-    const limitCents = Math.max(cat.monthly_limit_cents ?? 0, 0);
-    const rolloverCents =
-      cat.rollover_enabled && limitCents > 0
-        ? Math.max(limitCents - (prevSpentByCategory.get(cat.id) ?? 0), 0)
-        : 0;
+    if (cat.monthly_limit_cents !== null && (!Number.isSafeInteger(cat.monthly_limit_cents) || cat.monthly_limit_cents < 0)) invalidAmount=true;
+    const limitCents = Number.isSafeInteger(cat.monthly_limit_cents ?? 0) ? BigInt(Math.max(cat.monthly_limit_cents ?? 0,0)) : 0n;
+    const priorRemaining=limitCents-(prevSpentByCategory.get(cat.id)??0n);
+    const rolloverCents = cat.rollover_enabled && limitCents > 0n && priorRemaining>0n ? priorRemaining : 0n;
     const effectiveLimit = limitCents + rolloverCents;
     totalBudgetLimit += effectiveLimit;
-
-    const spentCents = spentByCategory.get(cat.id) ?? 0;
+    const spentCents = spentByCategory.get(cat.id) ?? 0n;
     const remainingCents = effectiveLimit - spentCents;
-    const projectedCents = Math.trunc((spentCents * totalDays) / elapsedDays);
-    const utilizationBps = effectiveLimit > 0 ? Math.trunc((spentCents * 10_000) / effectiveLimit) : 0;
+    const projectedCents = spentCents * BigInt(totalDays) / BigInt(elapsedDays);
+    const utilizationBps = effectiveLimit > 0n ? spentCents * 10_000n / effectiveLimit : 0n;
 
     let status: EnvelopeStatus = 'OnTrack';
-    if (effectiveLimit > 0 && spentCents > effectiveLimit) {
+    if (effectiveLimit > 0n && spentCents > effectiveLimit) {
       status = 'OverBudget';
-    } else if (effectiveLimit > 0 && (utilizationBps >= 8_000 || projectedCents > effectiveLimit)) {
+    } else if (effectiveLimit > 0n && (utilizationBps >= 8_000n || projectedCents > effectiveLimit)) {
       status = 'Warning';
     }
 
@@ -115,13 +129,13 @@ export function computeMonthlySummary(
       category_id: cat.id,
       category_name: cat.name,
       color: cat.color,
-      spent_cents: spentCents,
-      limit_cents: limitCents,
-      rollover_cents: rolloverCents,
-      effective_limit_cents: effectiveLimit,
-      remaining_cents: remainingCents,
-      projected_cents: projectedCents,
-      utilization_bps: utilizationBps,
+      spent_cents: exactNumber(spentCents),
+      limit_cents: exactNumber(limitCents),
+      rollover_cents: exactNumber(rolloverCents),
+      effective_limit_cents: exactNumber(effectiveLimit),
+      remaining_cents: exactNumber(remainingCents),
+      projected_cents: exactNumber(projectedCents),
+      utilization_bps: exactNumber(utilizationBps),
       status,
     });
   }
@@ -129,26 +143,26 @@ export function computeMonthlySummary(
   categories.sort((a, b) => b.spent_cents - a.spent_cents);
 
   const dailySeries: DailyCashflowPoint[] = [];
-  let cumulativeNet = 0;
+  let cumulativeNet = 0n;
   for (const date of range.dates) {
-    const inc = dailyIncome.get(date) ?? 0;
-    const exp = dailyExpense.get(date) ?? 0;
+    const inc = dailyIncome.get(date) ?? 0n;
+    const exp = dailyExpense.get(date) ?? 0n;
     cumulativeNet += inc - exp;
     dailySeries.push({
       date,
-      income_cents: inc,
-      expense_cents: exp,
-      cumulative_net_cents: cumulativeNet,
+      income_cents: exactNumber(inc),
+      expense_cents: exactNumber(exp),
+      cumulative_net_cents: exactNumber(cumulativeNet),
     });
   }
 
-  const totalBalance = snapshot.accounts
-    .filter((a) => !a.deleted_at && !a.archived && summaryAccountIds.has(a.id))
-    .reduce((acc, a) => acc + computeAccountBalance(a, snapshot.transactions), 0);
+  const exactBalances=snapshot.accounts.filter(a=>!a.deleted_at&&!a.archived&&summaryAccountIds.has(a.id)).map(a=>computeAccountBalanceExact(a,snapshot.transactions));
+  if(exactBalances.some(b=>b===null))invalidAmount=true;
+  const totalBalance=exactBalances.reduce<bigint>((acc,b)=>acc+(b??0n),0n);
 
   const alerts: BudgetAlert[] = [];
   for (const cat of categories) {
-    if (cat.effective_limit_cents <= 0) continue;
+    if (![cat.effective_limit_cents,cat.utilization_bps,cat.spent_cents,cat.projected_cents].every(Number.isSafeInteger) || cat.effective_limit_cents <= 0) continue;
     if (cat.status === 'OverBudget') {
       alerts.push({
         category_id: cat.category_id,
@@ -176,27 +190,33 @@ export function computeMonthlySummary(
   return {
     year,
     month,
-    total_income_cents: totalIncome,
-    total_expense_cents: totalExpense,
-    net_savings_cents: netSavings,
-    savings_rate_bps: savingsRateBps,
-    total_budget_limit_cents: totalBudgetLimit,
-    total_balance_cents: totalBalance,
+    total_income_cents: invalidAmount ? Number.NaN : exactNumber(totalIncome),
+    total_expense_cents: exactNumber(totalExpense),
+    net_savings_cents: exactNumber(netSavings),
+    savings_rate_bps: exactNumber(savingsRateBps),
+    total_budget_limit_cents: exactNumber(totalBudgetLimit),
+    total_balance_cents: invalidAmount ? Number.NaN : exactNumber(totalBalance),
     categories,
     daily_series: dailySeries,
     alerts,
   };
 }
 
+export function goalHasInvalidAmounts(goal: SavingsGoal): boolean {
+  return !Number.isSafeInteger(goal.target_cents)||goal.target_cents<=0||!Number.isSafeInteger(goal.saved_cents)||goal.saved_cents<0||!Number.isSafeInteger(goal.monthly_contribution_cents)||goal.monthly_contribution_cents<0;
+}
 export function computeGoalProjection(goal: SavingsGoal): GoalProjection {
+  if(goalHasInvalidAmounts(goal))return {goal_id:goal.id,remaining_cents:Number.NaN,progress_bps:Number.NaN,estimated_months:null,completed:false};
   const remaining = Math.max(goal.target_cents - goal.saved_cents, 0);
-  const progressBps =
-    goal.target_cents > 0 ? Math.min(Math.max(Math.trunc((goal.saved_cents * 10_000) / goal.target_cents), 0), 10_000) : 10_000;
+  const ratio=Number.isSafeInteger(goal.target_cents)&&Number.isSafeInteger(goal.saved_cents)&&goal.target_cents>0
+    ? BigInt(goal.saved_cents)*10_000n/BigInt(goal.target_cents) : 0n;
+  const progressBps=goal.target_cents<=0?10_000:Number(ratio<0n?0n:ratio>10_000n?10_000n:ratio);
   const completed = remaining === 0;
   const estimatedMonths = completed
     ? 0
     : goal.monthly_contribution_cents > 0
-      ? Math.ceil(remaining / goal.monthly_contribution_cents)
+      ? Number.isSafeInteger(remaining)&&Number.isSafeInteger(goal.monthly_contribution_cents)
+        ? Number((BigInt(remaining)+BigInt(goal.monthly_contribution_cents)-1n)/BigInt(goal.monthly_contribution_cents)) : null
       : null;
 
   return {
@@ -234,6 +254,9 @@ export function materializeDueRuleLocally(
 ): { updatedRule: RecurringRule; generated: Transaction[] } {
   if (!rule.active || rule.deleted_at) {
     return { updatedRule: rule, generated: [] };
+  }
+  if (!Number.isSafeInteger(rule.amount_cents) || rule.amount_cents <= 0) {
+    throw new Error('The recurring amount is invalid. Edit the schedule to a positive exact amount before posting. No entries were generated and the schedule was unchanged.');
   }
   const next = { ...rule };
   const generated: Transaction[] = [];
