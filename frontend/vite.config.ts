@@ -21,7 +21,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['favicon.svg', 'icons/woodland-180.png'],
+      includeAssets: ['favicon.svg', 'icons/woodland-180.png', 'pwa-icons/woodland-180.d1c59437e77c7767ca4d785088b7a4f7c65cee0e0f4a18912e38028d4f733140.png'],
       manifest: {
         name: 'VaultFlow',
         short_name: 'VaultFlow',
@@ -32,9 +32,9 @@ export default defineConfig({
         display: 'standalone',
         start_url: '/',
         icons: [
-          { src: '/icons/woodland-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: '/icons/woodland-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: '/icons/woodland-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/pwa-icons/woodland-192.6d56c9227af86797dc674c5d59b38e69ddb97fba25c837307175fafd74524d91.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/pwa-icons/woodland-512.b5330d135b16bfcbc64113990ad94c1564709abaf19143dc65f1ca8a69b83022.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/pwa-icons/woodland-maskable-512.533e9355060399730cd6efc083ebb02887b6188d327f45e899bb9f1ca8f559cb.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
