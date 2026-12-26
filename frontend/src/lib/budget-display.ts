@@ -52,14 +52,15 @@ export function presentBudgetOverview(snapshot: LedgerSnapshot, summary: Monthly
   const ratio = safeRatio(budgetedSpentCents, limitCents);
   const kind = configured.length === 0 ? 'none' : limitCents === 0 ? 'zero' : 'positive';
   const budgetPerDay = new Map(summary.daily_series.map(day => [day.date, 0]));
+  const summaryAccountIds = new Set(snapshot.accounts.filter(a => a.currency.toUpperCase() === snapshot.settings.default_currency.toUpperCase()).map(a => a.id));
   for (const tx of snapshot.transactions) {
-    if (!tx.deleted_at && tx.kind === 'Expense' && configuredIds.has(tx.category_id) && budgetPerDay.has(tx.occurred_on)) {
+    if (!tx.deleted_at && summaryAccountIds.has(tx.account_id) && tx.kind === 'Expense' && configuredIds.has(tx.category_id) && budgetPerDay.has(tx.occurred_on)) {
       budgetPerDay.set(tx.occurred_on, (budgetPerDay.get(tx.occurred_on) ?? 0) + tx.amount_cents);
     }
   }
   const days = summary.daily_series.length;
   const daily = ratio && days > 0 && [...budgetPerDay.values()].every(Number.isSafeInteger)
-    ? summary.daily_series.slice(0, 28).map(day => {
+    ? summary.daily_series.map(day => {
       const spentCents = budgetPerDay.get(day.date) ?? 0;
       const weighted = BigInt(spentCents) * BigInt(days);
       const target = BigInt(limitCents);

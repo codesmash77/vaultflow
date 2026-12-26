@@ -211,7 +211,7 @@ export function TransactionDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="tx-amount">Amount ({currency})</Label>
+              <Label htmlFor="tx-amount">Amount ({accounts.find(a => a.id === accountId)?.currency ?? currency})</Label>
               <Input
                 id="tx-amount"
                 placeholder="42.50"
@@ -255,7 +255,7 @@ export function TransactionDialog({
                   <SelectContent>
                     {sourceAccounts.map((acc) => (
                       <SelectItem key={acc.id} value={acc.id}>
-                        {acc.name}{acc.archived ? " (archived)" : ""}
+                        {acc.name} · {acc.currency}{acc.archived ? " (archived)" : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -281,7 +281,7 @@ export function TransactionDialog({
                     <SelectContent>
                       {destinationAccounts.filter((acc) => acc.id !== accountId).map((acc) => (
                         <SelectItem key={acc.id} value={acc.id}>
-                          {acc.name}{acc.archived ? " (archived)" : ""}
+                          {acc.name} · {acc.currency}{acc.archived ? " (archived)" : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>

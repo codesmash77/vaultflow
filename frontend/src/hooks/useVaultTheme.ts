@@ -10,7 +10,7 @@ export function useVaultTheme() {
     root.dataset.vfTheme = theme;
     root.classList.toggle('dark', theme === 'dark');
     document.querySelector('meta[name="theme-color"]')?.setAttribute(
-      'content', theme === 'light' ? '#f1e7cc' : '#142621'
+      'content', theme === 'light' ? '#e1ede6' : '#142621'
     );
   }, [theme]);
 

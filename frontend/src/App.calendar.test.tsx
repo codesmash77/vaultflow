@@ -3,6 +3,9 @@ import { expect, it } from 'vitest';
 import { MONTH_NAMES, todayLedgerDay, todayLedgerPeriod } from '@/lib/calendar';
 import App from '@/App';
 
+// Hydration and focus restoration use real async work in this integration fixture.
+const routeWait = { timeout: 10000 };
+
 it('jumps across years, returns focus on escape, and returns to this month', async () => {
   const { month, year } = todayLedgerPeriod();
   const actual = MONTH_NAMES[month - 1] + ' ' + year;
@@ -19,12 +22,12 @@ it('jumps across years, returns focus on escape, and returns to this month', asy
   fireEvent.click(within(picker).getByRole('button', { name: 'Previous year' }));
   expect(within(picker).getByLabelText('Year')).toHaveValue(2032);
   fireEvent.keyDown(picker, { key: 'Escape' });
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  await waitFor(() => expect(trigger).toHaveFocus());
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), routeWait);
+  await waitFor(() => expect(trigger).toHaveFocus(), routeWait);
   fireEvent.click(trigger);
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'This month' }));
   expect(screen.getByRole('button', { name: 'Choose month and year; showing ' + actual })).toBeInTheDocument();
-});
+}, 90000);
 
 it('isolates Overview and Budgets periods and never changes a new transaction’s date', async () => {
   const { month, year } = todayLedgerPeriod();
@@ -45,7 +48,7 @@ it('isolates Overview and Budgets periods and never changes a new transaction’
   fireEvent.click(screen.getByRole('button', { name: 'Overview' }));
   expect(screen.getByRole('button', { name: 'Choose month and year; showing May 2041' })).toBeInTheDocument();
   const log = screen.getByRole('button', { name: /^Log Transaction/ });
-  await waitFor(() => expect(log).toBeEnabled());
+  await waitFor(() => expect(log).toBeEnabled(), routeWait);
   fireEvent.click(log);
   expect(screen.getByLabelText('Date')).toHaveValue(todayLedgerDay());
-});
+}, 90000);

@@ -14,6 +14,7 @@ import { AnimatedNumber, BentoGrid, CardSpotlight } from '@/components/aceternit
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { excludedSummaryCurrencies } from '@/lib/summary-currency';
 import { formatCents } from '@/lib/money';
 import { presentBudgetOverview } from '@/lib/budget-display';
 import type { LedgerSnapshot, MonthlySummary, Transaction } from '@/types/budget';
@@ -36,6 +37,7 @@ export function OverviewView({
   guideHint,
 }: OverviewViewProps) {
   const currency = snapshot.settings.default_currency;
+  const excludedCurrencies = excludedSummaryCurrencies(snapshot);
   const categoryMap = new Map(snapshot.categories.map((c) => [c.id, c]));
 
   const areaData = summary.daily_series
@@ -85,6 +87,7 @@ export function OverviewView({
 
   return (
     <div className="space-y-6">
+      {excludedCurrencies.length > 0 && <p role="note" className="rounded-lg border border-amber-400/30 p-3 text-sm text-zinc-300">Summary and budgets in {currency} only. Excludes {excludedCurrencies.join(', ')} accounts and their transactions; no currency conversion. Separate account balances remain available in Accounts.</p>}
       {isBlankWorkspace && (
         <CardSpotlight spotlightColor="rgba(16, 185, 129, 0.18)">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -285,8 +288,8 @@ export function OverviewView({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-5">
           <CardHeader>
-            <CardTitle>28-Day Pacing Tracker</CardTitle>
-            <CardDescription>Budgeted daily expense vs configured monthly limits, divided by days in this month</CardDescription>
+            <CardTitle>{summary.daily_series.length}-Day Pacing Tracker</CardTitle>
+            <CardDescription>Budgeted daily expense vs configured monthly limits, divided by days in this fiscal period</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {trackerData.length > 0 ? <Tracker data={trackerData} className="mt-2" /> : <p className="text-xs text-zinc-400">{budget.kind==='positive' ? 'Budget pace is unavailable for this period.' : 'No positive monthly budget target. Set a positive limit to compare daily spending with a pace.'}</p>}
@@ -349,7 +352,7 @@ export function OverviewView({
                         }`}
                       >
                         {isExpense ? '-' : isIncome ? '+' : ''}
-                        {formatCents(tx.amount_cents, currency)}
+                        {formatCents(tx.amount_cents, snapshot.accounts.find(a => a.id === tx.account_id)?.currency ?? currency)}
                       </span>
                     </div>
                   </button>

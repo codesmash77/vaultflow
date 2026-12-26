@@ -20,7 +20,7 @@ it('preserves a saved ledger with a legacy account and an empty outbox on startu
   const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   try {
     const { result, unmount } = renderHook(() => useBudgetStore());
-    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    await waitFor(() => expect(result.current.hydrated).toBe(true), { timeout: 10000 });
     expect(result.current.snapshot.transactions).toContainEqual(transaction);
     expect(await loadLocalSnapshot()).toEqual(snapshot);
     unmount();

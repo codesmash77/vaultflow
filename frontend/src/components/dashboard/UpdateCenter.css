@@ -8,8 +8,8 @@
 .safe-update-dialog button:disabled{opacity:.55;cursor:wait}
 .safe-update-dialog button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .safe-update-dialog .safe-update-note{opacity:.8;font-size:.76rem}
-html[data-vf-theme="light"] .safe-update-dialog{background:#f5f4e8;color:#263c31}
-html[data-vf-theme="light"] .safe-update-dialog button{background:#e0e8d8;color:#263c31;border-color:#708d71}
+html[data-vf-theme="light"] .safe-update-dialog{background:#eef6f0;color:#263c31}
+html[data-vf-theme="light"] .safe-update-dialog button{background:#deebe2;color:#263c31;border-color:#708d71}
 .safe-update-version{font-family:var(--vf-ui-font);font-variant-numeric:tabular-nums;letter-spacing:.045em;opacity:.75}
 .vf-update-strip{display:flex;justify-content:flex-end;margin:.35rem 0 .55rem}
 .vf-update-trigger{min-height:44px;padding:.35rem .65rem;font-size:.75rem;border:1px solid #9ab5a67a;border-radius:.5rem;color:inherit}

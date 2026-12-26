@@ -17,6 +17,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/controls';
 import { exportTransactionsCsv } from '@/lib/csv';
 import { formatCents } from '@/lib/money';
 import type { LedgerSnapshot, Transaction } from '@/types/budget';
+import { defaultLedgerFilters, filterLedger, type LedgerFilters } from '@/lib/ledger-filter';
 
 interface LedgerViewProps {
   snapshot: LedgerSnapshot;
@@ -34,9 +35,12 @@ export function LedgerView({
   onOpenCsvImport,
 }: LedgerViewProps) {
   const [exportIssue, setExportIssue] = useState('');
-  const [search, setSearch] = useState('');
-  const [kindFilter, setKindFilter] = useState<'ALL' | 'Expense' | 'Income' | 'Transfer'>('ALL');
-  const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [filters, setFilters] = useState<LedgerFilters>(defaultLedgerFilters);
+  const [page, setPage] = useState(0);
+  const updateFilter = <K extends keyof LedgerFilters>(key: K, value: LedgerFilters[K]) => {
+    setFilters(old => ({ ...old, [key]: value })); setPage(0);
+  };
+  const resetFilters = () => { setFilters(defaultLedgerFilters); setPage(0); };
   const [remove, setRemove] = useState<RecordAction | null>(null);
   const tableRail = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -51,7 +55,6 @@ export function LedgerView({
     return () => { observer?.disconnect(); unbind(); };
   }, []);
 
-  const currency = snapshot.settings.default_currency;
   const accountMap = useMemo(
     () => new Map(snapshot.accounts.map((a) => [a.id, a.name])),
     [snapshot.accounts]
@@ -61,29 +64,18 @@ export function LedgerView({
     [snapshot.categories]
   );
 
-  const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return snapshot.transactions
-      .filter((tx) => !tx.deleted_at)
-      .filter((tx) => (kindFilter === 'ALL' ? true : tx.kind === kindFilter))
-      .filter((tx) => (categoryFilter === 'ALL' ? true : tx.category_id === categoryFilter))
-      .filter((tx) => {
-        if (!query) return true;
-        const cat = categoryMap.get(tx.category_id) ?? '';
-        const acc = accountMap.get(tx.account_id) ?? '';
-        return (
-          tx.merchant.toLowerCase().includes(query) ||
-          tx.note.toLowerCase().includes(query) ||
-          cat.toLowerCase().includes(query) ||
-          acc.toLowerCase().includes(query)
-        );
-      })
-      .slice()
-      .sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
-  }, [snapshot.transactions, search, kindFilter, categoryFilter, categoryMap, accountMap]);
+  const filtered = useMemo(() => filterLedger(snapshot, filters), [snapshot, filters]);
+  const pageSize = 50;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  // Clamp both the rendered page and saved state as rows disappear. A later
+  // insert must not resurrect an invalid older page selection.
+  const shownPage = Math.min(page, pageCount - 1);
+  useEffect(() => { setPage(old => Math.min(old, pageCount - 1)); }, [pageCount]);
+  const visible = filtered.slice(shownPage * pageSize, (shownPage + 1) * pageSize);
+  const invalidRange = Boolean(filters.from && filters.to && filters.from > filters.to);
 
   const handleExportCsv = async () => {
-    try { if (onCheckExport) await onCheckExport(snapshot); }
+    try { if (onCheckExport && !await onCheckExport(snapshot)) throw new Error('Could not verify the ledger. No file was exported.'); }
     catch (error) { setExportIssue(error instanceof Error ? error.message : 'Could not verify the ledger. No file was exported.'); return; }
     setExportIssue('');
     const csv = exportTransactionsCsv(snapshot);
@@ -112,7 +104,7 @@ export function LedgerView({
             <Upload className="h-3.5 w-3.5" /> Import CSV
           </Button>
           <Button variant="outline" size="sm" onClick={handleExportCsv}>
-            <Download className="h-3.5 w-3.5" /> Export CSV
+            <Download className="h-3.5 w-3.5" /> Export all CSV
           </Button>
         </div>
       </CardHeader>
@@ -122,17 +114,18 @@ export function LedgerView({
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-500" />
             <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search merchant, category, account, or note..."
+              value={filters.search}
+              onChange={(e) => updateFilter('search', e.target.value)}
+              aria-label="Search transactions"
+              placeholder="Search merchant, category, account, note, or tag..."
               className="pl-9"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <Tabs
-              value={kindFilter}
-              onValueChange={(v) => setKindFilter(v as typeof kindFilter)}
+              value={filters.kind}
+              onValueChange={(v) => updateFilter('kind', v as LedgerFilters['kind'])}
             >
               <TabsList>
                 <TabsTrigger value="ALL">All</TabsTrigger>
@@ -142,8 +135,8 @@ export function LedgerView({
               </TabsList>
             </Tabs>
 
-            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-              <SelectTrigger className="w-[170px]">
+            <Select value={filters.category} onValueChange={v => updateFilter('category', v)}>
+              <SelectTrigger aria-label="Category filter" className="w-full sm:w-[170px]">
                 <SelectValue placeholder="All categories" />
               </SelectTrigger>
               <SelectContent>
@@ -158,6 +151,46 @@ export function LedgerView({
               </SelectContent>
             </Select>
           </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="min-w-0 space-y-1">
+            <label id="vf-ledger-account-label" className="text-xs text-zinc-400">Account</label>
+            <Select value={filters.account} onValueChange={v => updateFilter('account', v)}>
+              <SelectTrigger aria-labelledby="vf-ledger-account-label"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All accounts</SelectItem>
+                {snapshot.accounts.filter(a => !a.deleted_at).map(a => <SelectItem key={a.id} value={a.id}>{a.name}{a.archived ? ' (archived)' : ''}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="min-w-0 space-y-1">
+            <label id="vf-ledger-status-label" className="text-xs text-zinc-400">Status</label>
+            <Select value={filters.status} onValueChange={v => updateFilter('status', v as LedgerFilters['status'])}>
+              <SelectTrigger aria-labelledby="vf-ledger-status-label"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="ALL">All statuses</SelectItem><SelectItem value="Cleared">Cleared</SelectItem><SelectItem value="Pending">Pending</SelectItem></SelectContent>
+            </Select>
+          </div>
+          <div className="min-w-0 space-y-1">
+            <label htmlFor="vf-ledger-from" className="text-xs text-zinc-400">From date</label>
+            <Input id="vf-ledger-from" type="date" value={filters.from} onChange={e => updateFilter('from', e.target.value)} aria-invalid={invalidRange}/>
+          </div>
+          <div className="min-w-0 space-y-1">
+            <label htmlFor="vf-ledger-to" className="text-xs text-zinc-400">To date</label>
+            <Input id="vf-ledger-to" type="date" value={filters.to} onChange={e => updateFilter('to', e.target.value)} aria-invalid={invalidRange}/>
+          </div>
+          <div className="min-w-0 space-y-1">
+            <label id="vf-ledger-sort-label" className="text-xs text-zinc-400">Date order</label>
+            <Select value={filters.sort} onValueChange={v => updateFilter('sort', v as LedgerFilters['sort'])}>
+              <SelectTrigger aria-labelledby="vf-ledger-sort-label"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="newest">Newest first</SelectItem><SelectItem value="oldest">Oldest first</SelectItem></SelectContent>
+            </Select>
+          </div>
+        </div>
+        {invalidRange && <p role="alert" className="text-sm text-rose-400">From date must be on or before To date.</p>}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="status" className="text-xs text-zinc-400">{filtered.length ? `Showing ${shownPage * pageSize + 1}–${Math.min((shownPage + 1) * pageSize, filtered.length)} of ${filtered.length}` : '0 matching transactions'} · Export all CSV includes the full ledger.</p>
+          <Button size="sm" variant="outline" onClick={resetFilters}>Reset filters</Button>
         </div>
 
         <div ref={tableRail} className="vf-ledger-rail overflow-x-auto rounded-xl border border-white/10" role="region" aria-label="Transaction table, horizontal scroll when needed">
@@ -181,9 +214,10 @@ export function LedgerView({
                   </td>
                 </tr>
               ) : (
-                filtered.map((tx) => {
+                visible.map((tx) => {
                   const isExpense = tx.kind === 'Expense';
                   const isIncome = tx.kind === 'Income';
+                  const accountCurrency = snapshot.accounts.find(account => account.id === tx.account_id)?.currency;
                   return (
                     <tr key={tx.id} className="hover:bg-zinc-900/50">
                       <td className="whitespace-nowrap px-4 py-3 text-zinc-400 tabular-nums">
@@ -198,6 +232,7 @@ export function LedgerView({
                       </td>
                       <td className="px-4 py-3 text-zinc-300">
                         {accountMap.get(tx.account_id) ?? '—'}
+                        {tx.kind === 'Transfer' && tx.transfer_account_id && <span className="block text-xs text-zinc-400">→ {accountMap.get(tx.transfer_account_id) ?? '—'}</span>}
                       </td>
                       <td className="px-4 py-3">
                         <Badge variant={tx.status === 'Cleared' ? 'secondary' : 'warning'}>
@@ -214,7 +249,7 @@ export function LedgerView({
                         }`}
                       >
                         {isExpense ? '-' : isIncome ? '+' : ''}
-                        {formatCents(tx.amount_cents, snapshot.accounts.find((account) => account.id === tx.account_id)?.currency ?? currency)}
+                        {accountCurrency ? formatCents(tx.amount_cents, accountCurrency) : `${tx.amount_cents} minor units · unknown currency`}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right">
                         <div className="inline-flex items-center gap-1">
@@ -247,6 +282,11 @@ export function LedgerView({
             </tbody>
           </table>
         </div>
+        {pageCount > 1 && <nav aria-label="Ledger pages" className="flex flex-wrap items-center justify-end gap-2">
+          <Button variant="outline" size="sm" disabled={shownPage === 0} onClick={() => setPage(shownPage - 1)}>Previous</Button>
+          <span className="text-xs text-zinc-400" aria-live="polite">Page {shownPage + 1} of {pageCount}</span>
+          <Button variant="outline" size="sm" disabled={shownPage === pageCount - 1} onClick={() => setPage(shownPage + 1)}>Next</Button>
+        </nav>}
       </CardContent>
     </Card>
     <ConfirmRecordAction action={remove} onClose={() => setRemove(null)} />
