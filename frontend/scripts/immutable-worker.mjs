@@ -27,4 +27,6 @@ const digests=Object.fromEntries(await Promise.all(paths.map(async p=>[p,'sha256
 const source=await readFile('scripts/immutable-worker.template.js','utf8');
 await writeFile(join(prefix,'sw.js'),source.replace("BUILD_ID",id).replace('__SHELL_ASSETS__',JSON.stringify(paths)).replace('__SHELL_INTEGRITY__',JSON.stringify(digests)).replace('__COHORT_BASE__',JSON.stringify(prior)).replace('__VF_BRIDGE_ID__',JSON.stringify(bridgeId)));
 for(const f of await readdir(prefix))if(/^workbox-.*\.js$/.test(f))await rm(join(prefix,f));
+// Public deterministic discovery hint only; deliberately outside SHELL/integrity.
+await writeFile(join(prefix,'release.json'),JSON.stringify({build:id,previous:prior.build,schema:1}));
 console.log('Immutable VaultFlow worker',id,'with',paths.length,'verified static paths. Prior compatible:',prior.build||'none (natural baseline)');

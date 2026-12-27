@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import './UpdateCenter.css';
 import {recentVerifiedReload} from '@/lib/reload-attempt';
+import {createReleaseHint,createWorkerDiscovery} from '@/lib/releaseHint';
 const EVENT='APP_COUNT_WINDOWS_FOR_UPDATE_V1';
 const VERSION='VF_BUILD_VERSION_V1',ACTIVE='VF_ACTIVE_COHORT_V1',CAPABILITY='VF_FORCE_CAPABILITY_V1',FORCE='VF_FORCE_UPDATE_EXPLICIT_V2';
 const release=typeof __PERSONAL_RELEASE__==='string'?__PERSONAL_RELEASE__:'development';
@@ -12,10 +13,10 @@ async function settle(worker){
  if(!worker)return;
  for(let i=0;i<150&&worker.state==='installing';i++)await sleep(100);
 }
-async function checkWorker(reg){
+async function checkWorker(reg,request=()=>reg.update()){
  if(reg.waiting&&navigator.serviceWorker.controller)return reg.waiting;
  if(navigator.onLine===false)throw Error('You’re offline. Connect to check for a new version.');
- await reg.update();
+ await request();
  await settle(reg.installing);
  if(reg.waiting&&navigator.serviceWorker.controller)return reg.waiting;
  if(reg.installing)throw Error('The update is still downloading. Check again shortly.');
@@ -56,7 +57,7 @@ function requestedRelease(){try{return localStorage.getItem(marker);}catch{retur
 function noteRequest(){try{localStorage.setItem(marker,release);}catch{/* Update still installs naturally. */}}
 function clearRequest(){try{localStorage.removeItem(marker);}catch{/* No saved app data changed. */}}
 export function UpdateCenter({beforeReload,beforeAutoReload=beforeReload,getReloadContext,availableHint=false,triggerClass=''}) {
- const dialog=useRef(null),trigger=useRef(null),busyRef=useRef(false),autoGuard=useRef(beforeAutoReload),lastAutoCheck=useRef(0),autoWake=useRef(()=>{}),reloadContext=useRef(getReloadContext);autoGuard.current=beforeAutoReload;reloadContext.current=getReloadContext;
+ const dialog=useRef(null),trigger=useRef(null),busyRef=useRef(false),autoGuard=useRef(beforeAutoReload),workerHint=useRef(null),autoWake=useRef(()=>{}),reloadContext=useRef(getReloadContext);autoGuard.current=beforeAutoReload;reloadContext.current=getReloadContext;
  const [waiting,setWaiting]=useState(false),[phase,setPhase]=useState('idle'),[message,setMessage]=useState(initialText),[forceReady,setForceReady]=useState(false),[autoDeferred,setAutoDeferred]=useState(false);const forceRef=useRef(null);
  const staged=useRef(false),priorController=useRef(null);
  const status=(next,text)=>{setPhase(next);setMessage(text);};
@@ -82,9 +83,13 @@ export function UpdateCenter({beforeReload,beforeAutoReload=beforeReload,getRelo
  // leave the root scope only for a single verified, visible clean window.
  useEffect(()=>{
   if(!('serviceWorker' in navigator))return;
-  const CHECK_MS=8000,APP_MS=2500,STARTUP_MS=1000,SCHEMA=1,SCOPE='/vf-handoff/v1/',HANDOFF='vf-natural-handoff-v1',ATTEMPT='vf-natural-attempt-v1';
-  let stopped=false,reloading=false,timer=0,due=Infinity,urgentPending=false,lastActivity=Date.now()-3000,composition=false;const pointers=new Set();
-  const visible=()=>!stopped&&document.visibilityState==='visible'&&navigator.onLine!==false;
+  const APP_MS=2500,SCHEMA=1,SCOPE='/vf-handoff/v1/',HANDOFF='vf-natural-handoff-v1',ATTEMPT='vf-natural-attempt-v1';
+  let stopped=false,reloading=false,timer=0,due=Infinity,urgentPending=false,lastActivity=Date.now()-3000,composition=false,suspended=false,registration=null,descriptor=null,lastFallback=-Infinity;const pointers=new Set();
+  const visible=()=>!stopped&&!suspended&&document.visibilityState==='visible'&&navigator.onLine!==false;
+  const validBuild=v=>typeof v==='string'&&/^[a-f0-9]{12}$/.test(v);
+  const hints=createReleaseHint({endpoint:'/release.json',buildKey:'build',schema:SCHEMA,validBuild,visible,focused:()=>document.hasFocus()});
+  const discovery=createWorkerDiscovery({currentBuild:release,validBuild,update:()=>visible()?registration?.update():null});
+  workerHint.current=(target,reg,options)=>{registration=reg;return discovery.request(target,options)};
   const ready=()=>visible()&&document.hasFocus()&&!dialog.current?.open&&!staged.current&&!composition&&!pointers.size&&Date.now()-lastActivity>=1800;
   const defer=text=>{if(!stopped){setAutoDeferred(true);setWaiting(true);status('waiting',text);}};
   const safe=async()=>{
@@ -130,26 +135,32 @@ export function UpdateCenter({beforeReload,beforeAutoReload=beforeReload,getRelo
    busyRef.current=true;let candidate=false;
    try{
     const reg=await navigator.serviceWorker.getRegistration();if(!reg)return;
-    if(visible()&&Date.now()-lastAutoCheck.current>=CHECK_MS){lastAutoCheck.current=Date.now();try{await reg.update();}catch{}}
-    if(!visible())return;const active=await info(reg.active),controller=await info(navigator.serviceWorker.controller);if(!visible())return;
+    descriptor=await hints.probe();if(!visible())return;
+    const waitingHint=reg.waiting,waitingInfo=waitingHint?await info(waitingHint):null;if(!visible())return;
+    if(descriptor?.build&&descriptor.build!==release&&!reg.installing&&waitingInfo?.build!==descriptor.build)void workerHint.current?.(descriptor.build,reg,{manual:false});
+    // Older published/rollback bundles may not expose a descriptor. At most
+    // one conservative fallback per minute; verified worker gates stay authoritative.
+    if(!descriptor&&!reg.installing&&!reg.waiting&&Date.now()-lastFallback>=60000){lastFallback=Date.now();void workerHint.current?.(null,reg,{manual:true});}
+    const active=await info(reg.active),controller=await info(navigator.serviceWorker.controller);if(!visible())return;
     if(active?.build&&active.build===controller?.build&&active.build!==release){candidate=true;await navigate(active.build,token());return;}
     if(active?.build===release&&active.schema===SCHEMA&&!navigator.serviceWorker.controller){candidate=true;await navigate(release,token(),true);return;}
     if(active?.build!==release||controller?.build!==release)return;
     const waiting=reg.waiting;if(!waiting){if(!stopped)setAutoDeferred(false);return;}
-    candidate=true;const target=await info(waiting);if(target?.schema!==SCHEMA||target.previous!==release)throw Error('Update requires safe reopening · finish work and close all VaultFlow windows.');
+    candidate=true;const target=waiting===waitingHint?waitingInfo:await info(waiting);if(descriptor&&target?.build!==descriptor.build)throw Error('A newer published release is being verified.');if(target?.schema!==SCHEMA||target.previous!==release)throw Error('Update requires safe reopening · finish work and close all VaultFlow windows.');
     if(!ready())throw Error('A verified update is waiting until your active work is saved.');
     await natural(reg,waiting,active,target);
    }catch(error){if(candidate&&!stopped&&visible())defer(error?.message||'Verified update is deferred until this window is safe.');}
-   finally{busyRef.current=false;const again=urgentPending;urgentPending=false;if(!stopped&&!reloading&&visible())schedule(again?0:Math.min(APP_MS,Math.max(0,CHECK_MS-(Date.now()-lastAutoCheck.current))));}
+   finally{busyRef.current=false;const again=urgentPending;urgentPending=false;if(!stopped&&!reloading&&visible())schedule(again?0:hints.delay());}
   };
-  const wake=()=>{if(visible())schedule();else{clear();urgentPending=false;}};autoWake.current=wake;
+  const wake=()=>{if(visible())schedule();else{hints.pause();descriptor=null;clear();urgentPending=false;}};autoWake.current=wake;
+  const wakeHint=()=>{hints.wake();wake()},pageHide=()=>{suspended=true;wake()},pageShow=()=>{suspended=false;wakeHint()};
   const action=()=>{lastActivity=Date.now()},pd=e=>{pointers.add(e.pointerId);action()},pu=e=>{pointers.delete(e.pointerId);action()},cs=()=>{composition=true;action()},ce=()=>{composition=false;action()},blur=()=>pointers.clear();
   for(const e of ['keydown','input','paste','drop','focusin','wheel','touchmove'])document.addEventListener(e,action,true);
   document.addEventListener('pointerdown',pd,true);for(const e of ['pointerup','pointercancel'])document.addEventListener(e,pu,true);document.addEventListener('compositionstart',cs,true);document.addEventListener('compositionend',ce,true);
-  for(const e of ['focus','online','pageshow','offline'])window.addEventListener(e,wake);window.addEventListener('blur',blur);
-  document.addEventListener('visibilitychange',wake);document.addEventListener('focusout',wake);navigator.serviceWorker.addEventListener('controllerchange',wake);
-  schedule(STARTUP_MS);
-  return()=>{stopped=true;autoWake.current=()=>{};clear();for(const e of ['focus','online','pageshow','offline'])window.removeEventListener(e,wake);window.removeEventListener('blur',blur);document.removeEventListener('visibilitychange',wake);document.removeEventListener('focusout',wake);navigator.serviceWorker.removeEventListener('controllerchange',wake);for(const e of ['keydown','input','paste','drop','focusin','wheel','touchmove'])document.removeEventListener(e,action,true);document.removeEventListener('pointerdown',pd,true);for(const e of ['pointerup','pointercancel'])document.removeEventListener(e,pu,true);document.removeEventListener('compositionstart',cs,true);document.removeEventListener('compositionend',ce,true);};
+  for(const e of ['focus','online'])window.addEventListener(e,wakeHint);window.addEventListener('offline',wake);window.addEventListener('pagehide',pageHide);window.addEventListener('pageshow',pageShow);window.addEventListener('blur',blur);
+  document.addEventListener('visibilitychange',wakeHint);document.addEventListener('focusout',wake);navigator.serviceWorker.addEventListener('controllerchange',wake);
+  wakeHint();
+  return()=>{stopped=true;hints.pause();workerHint.current=null;autoWake.current=()=>{};clear();for(const e of ['focus','online'])window.removeEventListener(e,wakeHint);window.removeEventListener('offline',wake);window.removeEventListener('pagehide',pageHide);window.removeEventListener('pageshow',pageShow);window.removeEventListener('blur',blur);document.removeEventListener('visibilitychange',wakeHint);document.removeEventListener('focusout',wake);navigator.serviceWorker.removeEventListener('controllerchange',wake);for(const e of ['keydown','input','paste','drop','focusin','wheel','touchmove'])document.removeEventListener(e,action,true);document.removeEventListener('pointerdown',pd,true);for(const e of ['pointerup','pointercancel'])document.removeEventListener(e,pu,true);document.removeEventListener('compositionstart',cs,true);document.removeEventListener('compositionend',ce,true);};
  },[]);
 
  const open=async()=>{
@@ -165,7 +176,7 @@ export function UpdateCenter({beforeReload,beforeAutoReload=beforeReload,getRelo
   if(busyRef.current)return;busyRef.current=true;setForceReady(false);forceRef.current=null;status('checking','Checking for a new version…');
   try{
    const reg=await navigator.serviceWorker?.getRegistration();if(!reg)throw Error('Offline app registration is not ready. Reload once online.');
-   const worker=await checkWorker(reg);setWaiting(Boolean(worker));
+   const worker=await checkWorker(reg,()=>workerHint.current?.(null,reg,{manual:true})??reg.update());setWaiting(Boolean(worker));
    if(worker){const proof=await forceProof(reg);if(proof.ok){forceRef.current=proof;setForceReady(true);}status('waiting',proof.ok?'A verified newer package is waiting. Install normally, or force-update only this tab after your saved ledger is checked.':'A new package is waiting. '+proof.reason);}else{const active=await workerBuild(reg.active),controller=await workerBuild(navigator.serviceWorker.controller);if(active&&active===controller&&active!==release)status('newer-active','A newer verified app package is active. Reload only this tab after your work is saved.');else status('checked','No waiting update found. You can reload the current app if needed.');}
   }catch(error){status('idle',error?.message||'Could not check for an update. Try again online.');}
   finally{busyRef.current=false;}
