@@ -1,4 +1,4 @@
-import {readFile,writeFile,readdir,rm} from 'node:fs/promises';
+import {readFile,writeFile,readdir,rm,mkdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 const prefix='dist',index=await readFile(join(prefix,'index.html'),'utf8');
@@ -13,12 +13,19 @@ const bridgeScope='/vf-handoff/v1/',bridgePaths=['shell.txt','style.css','bridge
 const bridgeFiles=await Promise.all(bridgePaths.map(async p=>[p,createHash('sha256').update(await readFile(join(prefix,p.slice(1)))).digest('hex')]));
 const bridgeTemplate=await readFile('scripts/handoff-worker.template.js','utf8'),bridgeId=createHash('sha256').update(JSON.stringify(bridgeFiles)+bridgeTemplate).digest('hex').slice(0,12);
 await writeFile(join(prefix,bridgeScope.slice(1),'sw.js'),bridgeTemplate.replace('__BRIDGE_ID__',JSON.stringify(bridgeId)).replace('__BRIDGE_FILES__',JSON.stringify(bridgeFiles)));
+// Netlify Pretty URLs may rewrite anchor hrefs in real .html responses.
+ // Preserve exact recovery document bytes under text extensions, and only sign
+ // those copies. The service worker restores HTML MIME and actual status.
+const recoveryNames=['403','404','500','502','503','504','maintenance','offline'];
+const recoveryHTML=new Set(recoveryNames.map(name=>name+'.html'));
+await mkdir(join(prefix,'recovery-doc'),{recursive:true});
+for(const name of recoveryNames)await writeFile(join(prefix,'recovery-doc',name+'.txt'),await readFile(join(prefix,name+'.html')));
 const paths=[];
 async function walk(dir,rel=''){
  for(const child of (await readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name))){
   const name=rel+child.name;
   if(child.isDirectory())await walk(join(dir,child.name),name+'/');
-  else if(child.isFile()&&(/\.(?:html|js|css|svg|png|woff2|webmanifest)$/.test(name)||name==='vf-handoff/v1/shell.txt')&&!/^sw\.js$|^workbox-.*\.js$|^(?:safe-update-worker|retire-private-cache)\.js$/.test(name))paths.push('/'+name);
+  else if(child.isFile()&&!recoveryHTML.has(name)&&(/\.(?:html|js|css|svg|png|woff2|webmanifest)$/.test(name)||name==='vf-handoff/v1/shell.txt'||/^recovery-doc\/(?:403|404|500|502|503|504|maintenance|offline)\.txt$/.test(name))&&!/^sw\.js$|^workbox-.*\.js$|^(?:safe-update-worker|retire-private-cache)\.js$/.test(name))paths.push('/'+name);
  }
 }
 await walk(prefix);

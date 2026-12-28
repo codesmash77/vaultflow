@@ -127,7 +127,14 @@ self.addEventListener('message',e=>{
 });
 const unavailable=(status=503)=>new Response('This verified app package is not available. Finish any work and reopen online; saved ledger data has not been cleared.',{status,headers:{'Content-Type':'text/plain; charset=utf-8'}});
 const recoveryFallback=()=>new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VaultFlow recovery</title><main><h1>VaultFlow temporarily unavailable</h1><p>Your saved ledger has not been cleared. Keep any editing tab open, then reconnect and reopen the ledger.</p><a href="/">Open ledger</a></main></html>',{status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
-async function missingDocument(e){const r=await shellResponse(e,'/404.html',true);if(!r?.ok)return recoveryFallback();if(await fingerprint(r)!==INTEGRITY['/404.html'])return recoveryFallback();const h=new Headers(r.headers);h.set('Content-Type','text/html; charset=utf-8');h.set('Cache-Control','no-store');for(const k of ['Content-Encoding','Content-Length','ETag','Content-Disposition'])h.delete(k);return new Response(await r.arrayBuffer(),{status:404,headers:h});}
+async function recoveryDocument(e,name,status=200){
+ const path='/recovery-doc/'+name+'.txt',r=await shellResponse(e,path,true);
+ if(!r?.ok||await fingerprint(r)!==INTEGRITY[path])return recoveryFallback();
+ const h=new Headers(r.headers);h.set('Content-Type','text/html; charset=utf-8');h.set('Cache-Control','no-store');
+ for(const k of ['Content-Encoding','Content-Length','ETag','Content-Disposition'])h.delete(k);
+ return new Response(await r.arrayBuffer(),{status,headers:h});
+}
+const missingDocument=e=>recoveryDocument(e,'404',404);
 
 async function markNew(cache,id){
  if(!validId(id))throw Error('No durable resulting client ID');const k=cohortClient(id);
@@ -169,8 +176,14 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
 })()));
 self.addEventListener('fetch',e=>{
  const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin||/^\/(?:api|\.netlify)(?:\/|$)/.test(u.pathname)||u.pathname.startsWith(BRIDGE_SCOPE)||u.pathname==='/release.json'||u.pathname==='/sw.js')return;
- const document=r.mode==='navigate',navigation=document&&(['/','/index.html','/privacy.html','/terms.html'].includes(u.pathname)||/^\/(?:403|404|500|502|503|504|maintenance|offline)\.html$/.test(u.pathname));
- const path=navigation&&u.pathname==='/'?'/index.html':u.pathname;
+ const document=r.mode==='navigate';
+ // Only the exact recovery and legal routes are aliases; unknown addresses
+ // must still produce a real 404. Direct error-page visits are informational.
+ const recovery=document&&u.pathname.match(/^\/(403|404|500|502|503|504|maintenance|offline)(?:\.html)?\/?$/);
+ if(recovery){e.respondWith(recoveryDocument(e,recovery[1]));return;}
+ const legal=document&&u.pathname.match(/^\/(privacy|terms)\/?$/);
+ const path=document&&u.pathname==='/'?'/index.html':legal?'/'+legal[1]+'.html':u.pathname;
+ const navigation=document&&['/index.html','/privacy.html','/terms.html'].includes(path);
  if(document&&!navigation&&!allowed.has(path)&&!priorAllowed.has(path)){e.respondWith(missingDocument(e));return}
  if(allowed.has(path)||priorAllowed.has(path))e.respondWith(shellResponse(e,path,navigation).then(response=>document&&response.status===503?recoveryFallback():response));
  else if(['script','worker','sharedworker','style','font'].includes(r.destination))e.respondWith((async()=>{try{return await readCohort()?unavailable(404):fetch(r)}catch{return unavailable();}})());
