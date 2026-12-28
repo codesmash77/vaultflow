@@ -61,15 +61,14 @@ it('starts empty and lets a local transaction be created, edited, loaded again a
   }
 }, 90000);
 
-it('lets a user pause and resume ambient movement', () => {
+it('keeps decorative motion on by default without a motion option in Appearance', () => {
   const { container } = render(<App />);
   expect(container.querySelector('.vf-mark-flame')).toBeInTheDocument();
   expect(container.querySelector('.vf-landscape')).toBeInTheDocument();
   expect(container.querySelector('.vf-near-mote')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Appearance and sound' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Pause ambient motion' }));
-  expect(container.querySelector('.vf-shell')).toHaveAttribute('data-still', 'true');
-  fireEvent.click(screen.getByRole('button', { name: 'Resume ambient motion' }));
+  expect(screen.queryByRole('button', { name: /ambient motion/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /device motion/i })).not.toBeInTheDocument();
   expect(container.querySelector('.vf-shell')).toHaveAttribute('data-still', 'false');
 });
 

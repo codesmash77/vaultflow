@@ -20,3 +20,12 @@ it('refuses JSON export of a nonfinite stored amount with visible feedback and n
   expect(click).not.toHaveBeenCalled();expect(snapshot).toEqual(before);
  } finally {click.mockRestore();}
 });
+
+it('exposes a genuine focusable Restore JSON button and opens only the file chooser', () => {
+ const snapshot=createTestSnapshot(),restore=vi.fn();
+ const {container}=render(<AccountsView snapshot={snapshot} syncStatus="local" pendingCount={0} serverHealth={null} onForceSync={vi.fn()} onSaveAccount={vi.fn()} onDeleteAccount={vi.fn()} onUpdateSettings={vi.fn()} onRestoreSnapshot={restore} onResetWorkspace={vi.fn()}/>);
+ const button=screen.getByRole('button',{name:'Restore JSON'});
+ const input=container.querySelector('input[type=file]') as HTMLInputElement;
+ const click=vi.spyOn(input,'click').mockImplementation(()=>{});
+ try{button.focus();expect(button).toHaveFocus();fireEvent.click(button);expect(click).toHaveBeenCalledTimes(1);expect(restore).not.toHaveBeenCalled();}finally{click.mockRestore();}
+});

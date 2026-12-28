@@ -1,15 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Moon, Music2, Pause, Play, SlidersHorizontal, Sun } from 'lucide-react';
-import type { useAmbientMotion } from '@/hooks/useAmbientMotion';
+import { Moon, Music2, SlidersHorizontal, Sun } from 'lucide-react';
 import type { useVaultTheme } from '@/hooks/useVaultTheme';
 import type { useWoodlandAudio } from '@/hooks/useWoodlandAudio';
 
 interface AppearanceMenuProps extends ReturnType<typeof useVaultTheme> {
-  ambient: ReturnType<typeof useAmbientMotion>;
   audio: ReturnType<typeof useWoodlandAudio>;
 }
 
-export function AppearanceMenu({ theme, chooseTheme, ambient, audio }: AppearanceMenuProps) {
+export function AppearanceMenu({ theme, chooseTheme, audio }: AppearanceMenuProps) {
   const [open, setOpen] = useState(false);
   const shell = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -56,13 +54,6 @@ export function AppearanceMenu({ theme, chooseTheme, ambient, audio }: Appearanc
         <span className="vf-appearance-icon" aria-hidden="true">{light ? <Moon size={15} /> : <Sun size={15} />}</span>
         <span><strong>Color theme</strong><small>{light ? 'Light · switch to Dark' : 'Dark · switch to Light'}</small></span>
       </button>
-      <button type="button" className="vf-appearance-choice" aria-label={ambient.label} title={ambient.title}
-        onClick={ambient.toggle}>
-        <span className="vf-appearance-icon" aria-hidden="true">{ambient.still ? <Play size={15} /> : <Pause size={15} />}</span>
-        <span><strong>Scenery and logo</strong><small>{ambient.systemStill ? 'Off · reduced motion is on' : ambient.still ? 'Paused · tap to resume' : 'Moving · tap to pause'}</small></span>
-      </button>
-      {ambient.systemStill && <p className="vf-appearance-tip" role="status">Your system requests reduced motion. Play here without changing that setting.</p>}
-      {ambient.motion !== 'system' && <button type="button" className="vf-ambient-reset" onClick={ambient.followDevice}>Use device motion setting</button>}
       <button type="button" className="vf-appearance-choice"
         aria-label={musicLabel}
         aria-pressed={soundOn} title={musicLabel}

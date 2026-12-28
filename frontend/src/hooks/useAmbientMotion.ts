@@ -14,9 +14,10 @@ function subscribe(listener: () => void) {
   return () => media.removeEventListener('change', listener);
 }
 
-export function useAmbientMotion() {
+export function useAmbientMotion(alwaysPlay = false) {
   const reduced = useSyncExternalStore(subscribe, getReducedMotion, () => false);
-  const [motion, setMotion] = useState<MotionChoice>(() => readVaultPreferences().motion);
+  const [savedMotion, setMotion] = useState<MotionChoice>(() => readVaultPreferences().motion);
+  const motion: MotionChoice = alwaysPlay ? 'play' : savedMotion;
   const systemStill = motion === 'system' && reduced;
   const still = motion === 'paused' || systemStill;
   const label = systemStill ? 'Play ambient motion' : still ? 'Resume ambient motion' : 'Pause ambient motion';

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { LedgerStackArt } from './LedgerStackArt';
 import { AreaChart, ChartBoundary, DonutChart, SparkAreaChart } from '@/components/charts/lazy-ledger-charts';
 import { BarList, ProgressBar, Tracker } from '@/components/charts/SimpleVisuals';
 import {
@@ -8,7 +9,6 @@ import {
   Landmark,
   PiggyBank,
   Plus,
-  Wallet,
 } from 'lucide-react';
 import { AnimatedNumber, BentoGrid, CardSpotlight } from '@/components/aceternity';
 import { Badge } from '@/components/ui/badge';
@@ -39,6 +39,7 @@ export function OverviewView({
 }: OverviewViewProps) {
   const currency = snapshot.settings.default_currency;
   const excludedCurrencies = excludedSummaryCurrencies(snapshot);
+  const activeBalanceAccounts = snapshot.accounts.filter(a => !a.deleted_at && !a.archived && a.currency.toUpperCase() === currency.toUpperCase()).length;
   if(summaryHasOverflow(summary)) return <div className="space-y-4"><Card><CardHeader><CardTitle>Overview totals unavailable</CardTitle><CardDescription role="alert">One or more calculations exceed the exact supported cent range. Totals and charts are withheld rather than rounded to an incorrect amount. Records have not changed.</CardDescription></CardHeader><CardContent className="flex flex-wrap gap-2"><Button variant="outline" onClick={onGoToAccounts}>View account balances</Button><Button onClick={onOpenCreateTx}>Log transaction</Button></CardContent></Card><p className="text-sm text-zinc-400">Use Ledger, Budgets or Accounts to view and edit individual records.</p></div>;
   const chartAmount=(value:number)=>formatCents(Math.round(value),currency);
   const categoryMap = new Map(snapshot.categories.map((c) => [c.id, c]));
@@ -89,7 +90,7 @@ export function OverviewView({
     recentTransactions.length === 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 vf-folio-overview">
       <p className="text-xs text-zinc-400">Summary currency: {currency}. VaultFlow uses two decimal places for all denominations; no amounts are converted.</p>
       {excludedCurrencies.length > 0 && <p role="note" className="rounded-lg border border-amber-400/30 p-3 text-sm text-zinc-300">Summary and budgets in {currency} only. Excludes {excludedCurrencies.join(', ')} accounts and their transactions; no currency conversion. Separate account balances remain available in Accounts.</p>}
       {isBlankWorkspace && (
@@ -118,8 +119,8 @@ export function OverviewView({
       )}
 
       {/* KPI Bento Grid (Aceternity + Tremor) */}
-      <BentoGrid>
-        <CardSpotlight className="vf-money-surface" spotlightColor="rgba(16, 185, 129, 0.16)">
+      <BentoGrid className="vf-folio-kpis">
+        <CardSpotlight className="vf-money-surface vf-folio-balance" spotlightColor="rgba(16, 185, 129, 0.16)">
           <div className="vf-money-head flex items-start justify-between">
             <div className="vf-money-flex">
               <p className="text-xs font-medium text-zinc-400">Net Liquid Balance</p>
@@ -130,18 +131,21 @@ export function OverviewView({
                 />
               </p>
             </div>
-            <span className="vf-money-ornament rounded-xl bg-emerald-500/15 p-2 text-emerald-400">
-              <Wallet className="h-4 w-4" />
-            </span>
+            <LedgerStackArt />
           </div>
-          <div className="mt-3 h-10">
-            {hasCashflow && <ChartBoundary height="h-10"><SparkAreaChart
+          <div className="vf-balance-foot">
+            <Button type="button" variant="outline" size="sm" className="vf-balance-accounts" aria-label="View account balances" onClick={onGoToAccounts}>
+              <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{activeBalanceAccounts} active {currency} {activeBalanceAccounts === 1 ? 'account' : 'accounts'}</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+            {hasCashflow && <div className="vf-balance-sparkline"><ChartBoundary height="h-10"><SparkAreaChart
               data={sparkData}
               categories={['Net']}
               index="day"
               colors={['emerald']}
               className="h-10 w-full"
-            /></ChartBoundary>}
+            /></ChartBoundary></div>}
           </div>
         </CardSpotlight>
 
@@ -185,7 +189,7 @@ export function OverviewView({
           </div>
           <div className="mt-3 space-y-1.5">
             <div className="vf-money-pair flex justify-between text-[11px] text-zinc-400">
-              <span>Configured envelope utilization</span>
+              <span title="Configured envelopes only">Budget use</span>
               <span className="vf-money-wrap tabular-nums text-zinc-200">{budget.ratio ? `${budget.ratio.text}%` : budget.kind === 'none' ? 'No limits set' : budget.kind === 'zero' ? 'Zero limit' : 'Unavailable'}</span>
             </div>
             {budget.ratio && <ProgressBar value={budget.ratio.progress} color={budget.ratio.progress > 90 ? 'rose' : 'cyan'} label="Configured budget utilization" />}
@@ -194,7 +198,7 @@ export function OverviewView({
           </div>
         </CardSpotlight>
 
-        <CardSpotlight className="vf-money-surface" spotlightColor="rgba(139, 92, 246, 0.16)">
+        <CardSpotlight className="vf-money-surface vf-folio-savings" spotlightColor="rgba(139, 92, 246, 0.16)">
           <div className="vf-money-head flex items-start justify-between">
             <div className="vf-money-flex">
               <p className="text-xs font-medium text-zinc-400">Savings Rate</p>
@@ -231,11 +235,11 @@ export function OverviewView({
       )}
 
       {/* Tremor Charts Row */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div className="vf-cashflow-spread grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-8">
           <CardHeader>
-            <CardTitle>Daily Cashflow Telemetry</CardTitle>
-            <CardDescription>Income vs Expense velocity across the active fiscal month</CardDescription>
+            <CardTitle>Daily cash flow</CardTitle>
+            <CardDescription>Income and expenses by day this month.</CardDescription>
           </CardHeader>
           <CardContent>
             {hasCashflow ? <ChartBoundary height="h-64"><AreaChart
@@ -258,8 +262,8 @@ export function OverviewView({
 
         <Card className="lg:col-span-4">
           <CardHeader>
-            <CardTitle>Category Allocation</CardTitle>
-            <CardDescription>Share of spend by expense category</CardDescription>
+            <CardTitle>Spending by category</CardTitle>
+            <CardDescription>Share of total expenses.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {donutData.length === 0 ? (
@@ -290,7 +294,7 @@ export function OverviewView({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-5">
           <CardHeader>
-            <CardTitle>{summary.daily_series.length}-Day Pacing Tracker</CardTitle>
+            <CardTitle>{summary.daily_series.length}-day budget pace</CardTitle>
             <CardDescription>Budgeted daily expense vs configured monthly limits, divided by days in this fiscal period</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

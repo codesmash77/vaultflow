@@ -2,7 +2,7 @@ import { assertLedgerBackup, MAX_BACKUP_INPUT_BYTES, serializeLedgerBackup } fro
 import { ConfirmRecordAction, type RecordAction } from '@/components/ui/confirm-record-action';
 import { PORTFOLIO_MODE } from '@/lib/mode';
 import { FiscalMonthStartControl } from '@/components/dashboard/FiscalMonthStartControl';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { BarList } from '@/components/charts/SimpleVisuals';
 import {
   Download,
@@ -87,6 +87,7 @@ export function AccountsView({
   } as Record<string,string>)[code] ?? code;
 
   const [openingInput, setOpeningInput] = useState('0.00');
+  const restoreFileRef = useRef<HTMLInputElement>(null);
   const [backupFeedback, setBackupFeedback] = useState<string | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
@@ -419,15 +420,11 @@ export function AccountsView({
             </div>
 
             <div className="flex items-center justify-between gap-2 pt-1">
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800">
+              <Button type="button" size="sm" variant="outline" onClick={() => restoreFileRef.current?.click()}>
                 <Upload className="h-3.5 w-3.5" /> Restore JSON
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  onChange={handleRestoreJsonFile}
-                  className="hidden"
-                />
-              </label>
+              </Button>
+              <input ref={restoreFileRef} type="file" accept="application/json,.json"
+                onChange={handleRestoreJsonFile} className="hidden" aria-label="Restore JSON backup file" />
 
               <Button
                 size="sm"

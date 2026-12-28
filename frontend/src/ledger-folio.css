@@ -1,0 +1,49 @@
+/* The Woodland Ledger: engraved folio margins, local record hierarchy,
+   and stationary exact currency. Decorative contours never represent amounts. */
+.vf-shell{--folio-paper:#172320;--folio-surface:#1b2825;--folio-line:#50635a;--folio-brass:#dbbe82;--folio-ink:#f5efdf;--folio-muted:#b8c9be;font-variant-numeric:lining-nums tabular-nums}
+html[data-vf-theme=light] .vf-shell{--folio-paper:#f8f7f2;--folio-surface:#ecebe4;--folio-line:#a1aaa0;--folio-brass:#6d4e20;--folio-ink:#28372e;--folio-muted:#47584e}
+.vf-shell .vf-masthead{border-radius:5px 19px 5px 19px;border-color:var(--folio-line);background:var(--folio-paper)}
+.vf-folio-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.25rem 0 .75rem;margin:0 0 .9rem;border-bottom:1px solid var(--folio-line);color:var(--folio-ink);position:relative;isolation:isolate}
+.vf-folio-kicker{font-size:.74rem;font-weight:700;letter-spacing:.14em;color:var(--folio-muted)}
+.vf-folio-heading h2{font-family:var(--vf-display-font);font-size:clamp(1.65rem,3.3vw,2.6rem);font-weight:600;line-height:1.15;letter-spacing:-.045em;margin:.16rem 0}
+.vf-folio-engraving{height:46px;position:relative;width:94px;flex:none;overflow:hidden;pointer-events:none}
+.vf-folio-engraving i{display:block;width:94px;height:46px;border:1px solid var(--folio-brass);border-radius:50%;position:absolute;top:0;right:0;transform:rotate(-18deg);opacity:.42}
+.vf-folio-engraving i:nth-child(2){transform:rotate(18deg);animation:vf-folio-engrave 8s ease-in-out infinite alternate}
+.vf-folio-engraving i:nth-child(3){width:36px;height:36px;top:5px;right:29px;transform:rotate(45deg);border-radius:4px;opacity:.7}
+@keyframes vf-folio-engrave{from{transform:rotate(12deg);opacity:.32}to{transform:rotate(25deg);opacity:.68}}
+.vf-shell[data-still=true] .vf-folio-engraving i{animation-play-state:paused}
+.vf-folio-kpis{gap:.8rem}
+.vf-folio-kpis>.vf-money-surface{border:1px solid var(--folio-line);border-radius:4px 15px 4px 15px;background:var(--folio-paper);box-shadow:0 6px 18px #07100e26}
+.vf-folio-kpis .vf-money-head .vf-money-wrap{font-size:clamp(1.45rem,2.05vw,2rem);font-weight:650;font-variant-numeric:lining-nums tabular-nums}
+.vf-folio-kpis .vf-money-head>div>p:first-child{font-size:.9rem;letter-spacing:.02em;color:var(--folio-muted)}
+.vf-folio-kpis>.vf-folio-balance{border-color:var(--folio-brass);background:linear-gradient(120deg,var(--folio-paper),var(--folio-surface));position:relative;isolation:isolate}
+.vf-folio-balance:before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:repeating-linear-gradient(90deg,transparent 0 21px,color-mix(in srgb,var(--folio-brass) 18%,transparent) 21px 22px);mask-image:linear-gradient(90deg,transparent 45%,#000)}
+.vf-folio-kpis .vf-money-ornament{border-radius:10px 3px 10px 3px}
+.vf-folio-overview>p:first-child{color:var(--folio-muted);font-size:.84rem;line-height:1.35}
+.vf-shell .vf-touch-dock{border-color:var(--folio-line);background:var(--folio-paper)}
+.vf-shell .vf-footer{border-color:var(--folio-line);background:var(--folio-paper)}
+html[data-vf-theme=light] .vf-shell :is([class~="bg-zinc-950"],[class~="bg-zinc-900/70"],[class~="bg-zinc-900/75"],[class~="bg-zinc-900/80"],[class~="bg-zinc-900/90"],[class~="bg-zinc-950/95"],[class~="bg-zinc-950/80"]){background-color:var(--folio-paper)}
+html[data-vf-theme=light] .vf-shell :is([class~="text-zinc-50"],[class~="text-zinc-100"],[class~="text-zinc-200"]){color:var(--folio-ink)}
+html[data-vf-theme=light] .vf-shell :is([class~="text-zinc-300"],[class~="text-zinc-400"],[class~="text-zinc-500"]){color:var(--folio-muted)}
+html[data-vf-theme=light] .vf-shell .vf-masthead,html[data-vf-theme=light] .vf-shell .vf-footer{background:var(--folio-paper)}
+html[data-vf-theme=light] .vf-landscape:after{background:linear-gradient(180deg,#f8f7f247,transparent 45%,#d5d2c952)}
+@media(min-width:1024px){.vf-shell .vf-folio-kpis{grid-template-columns:minmax(0,1.35fr) repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.vf-folio-heading{padding-bottom:.55rem;margin-bottom:.65rem}.vf-folio-heading h2{font-size:1.65rem}.vf-folio-engraving{width:70px}.vf-folio-engraving i{right:-11px}.vf-folio-engraving i:nth-child(3){right:18px}.vf-folio-kpis>.vf-money-surface{padding:1rem}}
+@media(max-width:345px){.vf-folio-kicker{font-size:.68rem;letter-spacing:.1em}.vf-folio-engraving{width:48px}.vf-folio-engraving i{right:-22px}.vf-folio-engraving i:nth-child(3){right:5px}}
+
+/* Keep the date and update disclosure in one compact, wrapping utility row. */
+.vf-folio-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.3rem .8rem;margin:.5rem 0 .8rem}
+.vf-folio-toolbar .vf-update-strip{margin:0;order:2;margin-left:auto}
+.vf-folio-toolbar .vf-period-toolbar{margin:0;order:1;min-width:0}
+.vf-folio-heading{padding:.3rem .65rem .65rem;margin-bottom:.75rem;background:linear-gradient(90deg,color-mix(in srgb,var(--folio-paper) 86%,transparent),transparent);border-radius:4px}
+html[data-vf-theme=light]{--background:45 9% 92%;--foreground:143 16% 19%;--card:45 20% 97%;--card-foreground:143 16% 19%;--secondary:45 10% 89%;--muted:45 12% 90%;--border:145 9% 65%}
+html[data-vf-theme=light] :is([class~="bg-zinc-950"],[class~="bg-zinc-900/70"],[class~="bg-zinc-900/75"],[class~="bg-zinc-900/80"],[class~="bg-zinc-900/90"],[class~="bg-zinc-950/95"],[class~="bg-zinc-950/80"]){background-color:#f8f7f2}
+@media(max-width:360px){.vf-folio-toolbar{gap:.25rem;margin-block:.4rem .65rem}.vf-folio-toolbar .vf-update-trigger{padding-inline:.35rem}.vf-folio-heading{padding:.3rem .4rem .55rem}}
+
+.vf-folio-primary{border-radius:5px 14px 5px 14px;align-items:stretch}
+.vf-folio-primary>span[aria-hidden]{background:conic-gradient(from 90deg,#7ba491,#e3c486,#7ba491);opacity:.9}
+.vf-folio-primary .vf-primary-log-label{min-height:42px;height:auto;align-self:stretch;border-radius:4px 13px 4px 13px;background:#20352d;color:#f5efdf}
+.vf-folio-primary:hover .vf-primary-log-label{background:#2b4839}
+.vf-folio-primary .vf-primary-log-label>svg{color:#e3c486}
+html[data-vf-theme=light] .vf-folio-primary .vf-primary-log-label{background:#365744;color:#fffaf0}
+html[data-vf-theme=light] .vf-folio-primary:hover .vf-primary-log-label{background:#284c37}

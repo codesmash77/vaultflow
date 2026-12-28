@@ -111,3 +111,14 @@ describe('budget UI',()=>{
   await waitFor(()=>expect(onSaveCategory).toHaveBeenCalledWith(expect.objectContaining({monthly_limit_cents:0})));
  });
 });
+
+it('labels exact active default-currency balance accounts and opens the real accounts route without mutating records', () => {
+ const snapshot=fixture(),navigate=vi.fn();snapshot.accounts[0].currency='USD';snapshot.accounts[1].currency='AED';
+ snapshot.accounts.push({...snapshot.accounts[0],id:'archived-balance-account',archived:true});
+ snapshot.transactions=[];snapshot.settings.default_currency='USD';
+ const before=structuredClone(snapshot);
+ render(<OverviewView snapshot={snapshot} summary={computeMonthlySummary(snapshot,2026,2,'2026-02-10')} onEditTransaction={vi.fn()} onOpenCreateTx={vi.fn()} onGoToAccounts={navigate}/>);
+ const button=screen.getByRole('button',{name:'View account balances'});
+ expect(button).toHaveTextContent('1 active USD account');
+ fireEvent.click(button);expect(navigate).toHaveBeenCalledTimes(1);expect(snapshot).toEqual(before);
+});
