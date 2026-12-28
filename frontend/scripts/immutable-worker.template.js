@@ -126,6 +126,9 @@ self.addEventListener('message',e=>{
  if(e.data?.type==='APP_COUNT_WINDOWS_FOR_UPDATE_V1')e.waitUntil((async()=>{try{const windows=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(c=>new URL(c.url).origin===self.location.origin);port.postMessage({count:windows.some(c=>c.id===e.source?.id)?windows.length:null});}catch{port.postMessage({count:null});}})());
 });
 const unavailable=(status=503)=>new Response('This verified app package is not available. Finish any work and reopen online; saved ledger data has not been cleared.',{status,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+const recoveryFallback=()=>new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VaultFlow recovery</title><main><h1>VaultFlow temporarily unavailable</h1><p>Your saved ledger has not been cleared. Keep any editing tab open, then reconnect and reopen the ledger.</p><a href="/">Open ledger</a></main></html>',{status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+async function missingDocument(e){const r=await shellResponse(e,'/404.html',true);if(!r?.ok)return recoveryFallback();if(await fingerprint(r)!==INTEGRITY['/404.html'])return recoveryFallback();const h=new Headers(r.headers);h.set('Content-Type','text/html; charset=utf-8');h.set('Cache-Control','no-store');for(const k of ['Content-Encoding','Content-Length','ETag','Content-Disposition'])h.delete(k);return new Response(await r.arrayBuffer(),{status:404,headers:h});}
+
 async function markNew(cache,id){
  if(!validId(id))throw Error('No durable resulting client ID');const k=cohortClient(id);
  const task=markQueue.then(async()=>{if(await isNew(cache,id))return;const count=(await cache.keys()).filter(r=>new URL(r.url).pathname.startsWith('/__vf-cohort-v1__/client/')).length;if(count>=1024)throw Error('Too many retained window identities');await cache.put(k,new Response('new'));if(await(await cache.match(k)).text()!=='new')throw Error('Client identity could not be written');});
@@ -165,9 +168,10 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
  // next normal navigation will be controlled by this verified generation.
 })()));
 self.addEventListener('fetch',e=>{
- const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin||/^\/api(?:\/|$)/.test(u.pathname)||u.pathname.startsWith(BRIDGE_SCOPE))return;
- const navigation=r.mode==='navigate'&&['/','/index.html','/privacy.html','/terms.html'].includes(u.pathname);
+ const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin||/^\/(?:api|\.netlify)(?:\/|$)/.test(u.pathname)||u.pathname.startsWith(BRIDGE_SCOPE)||u.pathname==='/release.json'||u.pathname==='/sw.js')return;
+ const document=r.mode==='navigate',navigation=document&&(['/','/index.html','/privacy.html','/terms.html'].includes(u.pathname)||/^\/(?:403|404|500|502|503|504|maintenance|offline)\.html$/.test(u.pathname));
  const path=navigation&&u.pathname==='/'?'/index.html':u.pathname;
- if(allowed.has(path)||priorAllowed.has(path))e.respondWith(shellResponse(e,path,navigation));
+ if(document&&!navigation&&!allowed.has(path)&&!priorAllowed.has(path)){e.respondWith(missingDocument(e));return}
+ if(allowed.has(path)||priorAllowed.has(path))e.respondWith(shellResponse(e,path,navigation).then(response=>document&&response.status===503?recoveryFallback():response));
  else if(['script','worker','sharedworker','style','font'].includes(r.destination))e.respondWith((async()=>{try{return await readCohort()?unavailable(404):fetch(r)}catch{return unavailable();}})());
 });
