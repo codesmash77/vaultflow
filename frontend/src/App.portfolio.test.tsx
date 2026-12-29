@@ -63,7 +63,7 @@ it('starts empty and lets a local transaction be created, edited, loaded again a
 
 it('keeps decorative motion on by default without a motion option in Appearance', () => {
   const { container } = render(<App />);
-  expect(container.querySelector('.vf-mark-flame')).toBeInTheDocument();
+  expect(container.querySelector('.vf-seal-glint')).toBeInTheDocument();
   expect(container.querySelector('.vf-landscape')).toBeInTheDocument();
   expect(container.querySelector('.vf-near-mote')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Appearance and sound' }));

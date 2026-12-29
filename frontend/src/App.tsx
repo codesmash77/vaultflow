@@ -9,8 +9,8 @@ import { PORTFOLIO_MODE } from '@/lib/mode';
 import { WoodlandBackdrop, WoodlandGlimmers, WoodlandMark } from '@/components/aceternity/Woodland';
 import './woodland.css';
 import './vault-theme.css';
-import './ledger-folio.css';
 import './precision-ledger.css';
+import './highland-reserve.css';
 import { useVaultTheme } from '@/hooks/useVaultTheme';
 import { useAmbientMotion } from '@/hooks/useAmbientMotion';
 import { useWoodlandAudio } from '@/hooks/useWoodlandAudio';
@@ -192,9 +192,8 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
             <WoodlandMark />
             <span className="vf-wordmark">VaultFlow</span>
           </button></h1>
-          <FloatingDock items={dockItems} />
           <div className="vf-primary-actions">
-            <HoverBorderGradient onClick={openCreateTx} disabled={!ledgerReady} containerClassName="min-h-11 shrink-0 vf-folio-primary" className="vf-primary-log-label">
+            <HoverBorderGradient onClick={openCreateTx} disabled={!ledgerReady} containerClassName="min-h-11 shrink-0" className="vf-primary-log-label">
               <Plus className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
               <span className="vf-primary-log-full">Log Transaction</span>
               <span className="vf-primary-log-short">Log</span>
@@ -204,7 +203,7 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
         </header>
         {staleSnapshot && <div className="vf-stale-panel"><p role="alert">Another tab updated this ledger. Your current view and edits have not been replaced.</p><button type="button" onClick={() => { if (window.confirm("Reload this tab and discard any unsaved form changes? Saved ledger changes are kept.")) window.location.reload(); }}>Reload ledger</button></div>}
         {writeIssue && <p role="alert" className="vf-footer">{writeIssue}</p>}
-        <div className="vf-folio-toolbar"><div className="vf-folio-heading"><div><span className="vf-folio-kicker">VAULTFLOW / LEDGER</span><h2>{({overview:"Overview",ledger:"Ledger",budgets:"Budgets",planning:"Goals & Bills",accounts:"Accounts"} as const)[activeTab]}</h2></div></div><div className="vf-update-strip"><UpdateCenter triggerClass="vf-update-trigger" availableHint={updateWaiting} getReloadContext={()=>({view:activeTab,...(periodView?{period:{year:selectedYear,month:selectedMonth}}:{})})} beforeReload={verifyLedgerForUpdate} beforeAutoReload={async()=>{
+        <div className="vf-command-row"><div className="vf-update-strip"><UpdateCenter triggerClass="vf-update-trigger" availableHint={updateWaiting} getReloadContext={()=>({view:activeTab,...(periodView?{period:{year:selectedYear,month:selectedMonth}}:{})})} beforeReload={verifyLedgerForUpdate} beforeAutoReload={async()=>{
           if(!canLeaveView()||document.querySelector('dialog[open],[role="menu"][data-state="open"],[role="listbox"][data-state="open"],[aria-haspopup][aria-expanded="true"]'))throw new Error('The update will finish after the current form is closed or saved.');
           await verifyLedgerForUpdate();
           if(!canLeaveView()||document.querySelector('dialog[open],[role="menu"][data-state="open"],[role="listbox"][data-state="open"],[aria-haspopup][aria-expanded="true"]'))throw new Error('The update will finish after the current form is closed or saved.');
@@ -248,7 +247,6 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
         </div>}
         </div>
         <main aria-busy={!hydrated} data-vf-view={activeTab}>
-
           {!hydrated && <div className="vf-boot-panel"><p role="status">Opening your ledger…</p></div>}
           {loadFailed && <div className="vf-boot-panel"><p role="alert">VaultFlow couldn’t read your saved ledger. Refresh to try again. Nothing has been changed.</p></div>}
           {ledgerReady && <ViewLoadBoundary key={activeTab}><Suspense fallback={<div className="vf-boot-panel"><p role="status">Opening view…</p></div>}>
@@ -316,6 +314,7 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
         }} />
       </div>
 
+      <FloatingDock items={dockItems} />
       <FloatingScrollTools back={returnOverview&&activeTab==='accounts' ? returnToOverview : undefined} reduced={ambient.still} />
 
       <TransactionDialog

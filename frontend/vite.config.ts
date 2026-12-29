@@ -21,7 +21,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['favicon.svg', 'icons/woodland-180.png', 'pwa-icons/woodland-180.d1c59437e77c7767ca4d785088b7a4f7c65cee0e0f4a18912e38028d4f733140.png'],
+      includeAssets: ['favicon.svg', 'pwa-icons/twilight-seal-16.8cbfb63cb1b66f855c57a901f608de21e08177eacdb1041245a0598f0d0b7638.png', 'pwa-icons/twilight-seal-32.ee6aff2818539dcd8abe021cba96798741bd2bb875fe529832b1a73d92224d56.png', 'pwa-icons/twilight-seal-favicon.2355e63cb879a7fb4c69bb3759c3d9294532bf42785405e0ccd38b9ba4406e59.svg', 'pwa-icons/twilight-seal-180.d4ea58619209c1753b705580cdb8b95c5eccd88ecc56159407cc42455d314447.png'],
       manifest: {
         name: 'VaultFlow',
         short_name: 'VaultFlow',
@@ -32,13 +32,13 @@ export default defineConfig({
         display: 'standalone',
         start_url: '/',
         icons: [
-          { src: '/pwa-icons/woodland-192.6d56c9227af86797dc674c5d59b38e69ddb97fba25c837307175fafd74524d91.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: '/pwa-icons/woodland-512.b5330d135b16bfcbc64113990ad94c1564709abaf19143dc65f1ca8a69b83022.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: '/pwa-icons/woodland-maskable-512.533e9355060399730cd6efc083ebb02887b6188d327f45e899bb9f1ca8f559cb.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/pwa-icons/twilight-seal-192.09349d7576790dd18afd0a90f948763536b23c0f845dfb520c1ea174935a6a19.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/pwa-icons/twilight-seal-512.15d79bdb996c8c8f9e20a8b1095365645b7072c31906a70e11d8bb1ce9096863.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/pwa-icons/twilight-seal-maskable-512.0c17d59be1c2945e8db7fda39db76fc6c5a1161d2605b88d06f7ff06ccab8a70.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'],
         // Ledger and API responses never enter Cache Storage.
         skipWaiting: false,
         clientsClaim: false,

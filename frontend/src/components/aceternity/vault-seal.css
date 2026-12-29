@@ -1,0 +1,23 @@
+/* Original Twilight seal: geometry never moves, only the tiny glint breathes. */
+.vf-mark.vf-seal {
+  --vf-seal-hilight: #fff0bc;
+  --vf-seal-gold: #e0ba6b;
+  --vf-seal-shadow: #a16f2f;
+  --vf-seal-arc: #d9b46c;
+  --vf-seal-star: #ffedba;
+  --vf-seal-line: #fff1c3;
+  overflow: visible;
+}
+html[data-vf-theme="light"] .vf-mark.vf-seal {
+  --vf-seal-hilight: #be8b42;
+  --vf-seal-gold: #94601d;
+  --vf-seal-shadow: #624018;
+  --vf-seal-arc: #80521d;
+  --vf-seal-star: #80521d;
+  --vf-seal-line: #f5dca0;
+}
+.vf-seal-glint { animation: vf-seal-breathe 5.8s ease-in-out infinite; }
+@keyframes vf-seal-breathe {
+  0%, 60%, 100% { opacity: 1; }
+  32% { opacity: .74; }
+}

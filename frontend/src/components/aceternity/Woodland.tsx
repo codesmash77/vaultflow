@@ -1,5 +1,5 @@
+import { VaultSeal } from './VaultSeal';
 import type { CSSProperties } from 'react';
-import { WoodlandSigils } from './WoodlandSigils';
 const lights = [[7,28,2,17],[13,65,3,19],[22,43,2,15],[34,83,2,21],[42,30,2,24],[54,61,3,19],[63,80,2,17],[69,40,2,21],[77,68,3,23],[85,31,2,19],[91,56,3,16],[95,75,2,24]];
 export function WoodlandBackdrop() {
   return <div className="vf-landscape" aria-hidden="true">
@@ -25,7 +25,6 @@ export function WoodlandBackdrop() {
       <path fill="var(--vf-near-meadow,#102822)" d="M0 701Q132 651 246 758Q434 853 730 900H0ZM1440 682Q1279 695 1164 798Q1011 871 911 900H1440Z"/>
       <g fill="var(--vf-pines,#19362b)" opacity=".78"><path d="M63 758l50-155 51 155-42-21v54h-16v-55zM142 764l33-109 35 109-28-13v42h-12v-42z"/><path d="M1226 769l46-148 49 148-40-16v51h-16v-50zM1302 745l65-192 66 192-54-20v66h-19v-65z"/></g>
     </svg>
-    <WoodlandSigils />
     {lights.map(([x,y,size,duration],i) => <i key={x} className="vf-mote" style={{ left: x+'%', top: y+'%', width:size, height:size, '--vf-duration':duration+'s', '--vf-delay':'-'+(i*2.6)+'s' } as CSSProperties}/>)}
   </div>;
 }
@@ -42,12 +41,5 @@ export function WoodlandGlimmers() {
 }
 
 export function WoodlandMark() {
-  return <svg className="vf-mark" viewBox="0 0 64 64" aria-hidden="true">
-    <rect x="3" y="3" width="58" height="58" rx="19" fill="#1a3029" stroke="#536e5a"/>
-    <path d="M13 26c8-2 14 0 19 5c5-5 11-7 19-5v19c-8-2-14 0-19 5c-5-5-11-7-19-5Z" fill="#293f33" stroke="#d3e4c6" strokeWidth="2.4" strokeLinejoin="round"/>
-    <path d="M32 32v17M18 33c3 0 6 .6 9 2.4m-9 3c3 0 6 .6 9 2.4m10-5.4c3-1.8 6-2.4 9-2.4m-9 7.8c3-1.8 6-2.4 9-2.4" stroke="#91b19a" strokeWidth="1.5" strokeLinecap="round"/>
-    <ellipse className="vf-mark-glow" cx="32" cy="17" rx="13" ry="10" fill="#ffcb61" />
-    <g className="vf-mark-flame"><path d="M32 11c2.1 4.1 5.7 6.3 5.7 10a5.7 5.7 0 1 1-11.4 0c0-3.7 3.6-5.9 5.7-10Z" fill="#f1c778"/><path d="M32 18c.7 1.8 2.6 3.1 2.6 4.5a2.6 2.6 0 1 1-5.2 0c0-1.4 1.9-2.7 2.6-4.5Z" fill="#fff1c6"/></g>
-    <circle className="vf-mark-spark" cx="44" cy="16" r="1.6" fill="#efdca5"/>
-  </svg>;
+  return <VaultSeal />;
 }

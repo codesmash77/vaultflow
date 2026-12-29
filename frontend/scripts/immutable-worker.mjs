@@ -25,7 +25,7 @@ async function walk(dir,rel=''){
  for(const child of (await readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name))){
   const name=rel+child.name;
   if(child.isDirectory())await walk(join(dir,child.name),name+'/');
-  else if(child.isFile()&&!recoveryHTML.has(name)&&(/\.(?:html|js|css|svg|png|woff2|webmanifest)$/.test(name)||name==='vf-handoff/v1/shell.txt'||/^recovery-doc\/(?:403|404|500|502|503|504|maintenance|offline)\.txt$/.test(name))&&!/^sw\.js$|^workbox-.*\.js$|^(?:safe-update-worker|retire-private-cache)\.js$/.test(name))paths.push('/'+name);
+  else if(child.isFile()&&!recoveryHTML.has(name)&&(/\.(?:html|js|css|svg|png|webp|woff2|webmanifest)$/.test(name)||name==='vf-handoff/v1/shell.txt'||/^recovery-doc\/(?:403|404|500|502|503|504|maintenance|offline)\.txt$/.test(name))&&!/^sw\.js$|^workbox-.*\.js$|^(?:safe-update-worker|retire-private-cache)\.js$/.test(name))paths.push('/'+name);
  }
 }
 await walk(prefix);

@@ -1,6 +1,7 @@
 import { ConfirmRecordAction, type RecordAction } from '@/components/ui/confirm-record-action';
 import React, { useState } from 'react';
 import { BarChart, ChartBoundary } from '@/components/charts/lazy-ledger-charts';
+import { ledgerChartAxis, exactLedgerAmountTooltip } from '@/components/charts/ledger-axis';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { CardSpotlight } from '@/components/aceternity';
 import { Badge } from '@/components/ui/badge';
@@ -82,6 +83,7 @@ export function BudgetsView({
     Spent: cat.spent_cents,
     'Effective Limit': cat.effective_limit_cents,
   }));
+  const budgetAxis = ledgerChartAxis(currency, chartData.flatMap(point=>[point.Spent,point['Effective Limit']]));
 
   const openEditor = (cat: Category) => {
     setSaveError('');
@@ -185,8 +187,9 @@ export function BudgetsView({
               index="Category"
               categories={['Spent', 'Effective Limit']}
               colors={['cyan', 'zinc']}
-              valueFormatter={(n) => formatCents(Math.round(n),currency)}
-              yAxisWidth={52}
+              valueFormatter={budgetAxis.format}
+              customTooltip={exactLedgerAmountTooltip(currency)}
+              yAxisWidth={budgetAxis.width}
             /></ChartBoundary>
           )}
         </CardContent>

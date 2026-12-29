@@ -92,3 +92,26 @@ it('preserves full max-cent text and explicit wrap hooks in actual overview and 
  expect(screen.getByText('Target: '+exact)).toHaveClass('vf-money-wrap');
  expect(screen.getByText('Plan: '+exact+'/mo')).toHaveClass('vf-money-wrap');
 });
+
+it('uses scoped overview KPI grid with adaptive density without truncating exact figures',()=>{
+ const normal=fixture();
+ const compact=render(overview(normal));
+ const grid=compact.container.querySelector('.vf-reserve-kpis')!;
+ expect(grid).toHaveAttribute('data-vf-metric-density','compact');
+ expect(grid).not.toHaveClass('grid-cols-1');
+ expect(grid.children).toHaveLength(4);
+ expect(grid.children[0]).toHaveClass('vf-reserve-balance');
+ compact.unmount();
+ const wide=fixture();
+ wide.accounts.forEach(account=>{account.opening_balance_cents=0;});
+ const source=wide.transactions.find(transaction=>transaction.kind==='Income')!;
+ wide.transactions=[{...source,occurred_on:'2024-02-15',amount_cents:Number.MAX_SAFE_INTEGER}];
+ const out=render(overview(wide));
+ const wider=out.container.querySelector('.vf-reserve-kpis')!;
+ expect(wider).toHaveAttribute('data-vf-metric-density','wide');
+ expect(wider.children).toHaveLength(4);
+ const income=within(wider.children[1] as HTMLElement);
+ const amounts=income.getAllByText(formatCents(Number.MAX_SAFE_INTEGER));
+ expect(amounts).toHaveLength(2);
+ expect(amounts.every(node=>node.closest('.vf-money-wrap'))).toBe(true);
+});
