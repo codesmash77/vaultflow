@@ -5,6 +5,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AccountKind {
     Checking,
+    Current,
     Savings,
     Credit,
     Cash,
@@ -205,4 +206,19 @@ pub struct GoalProjection {
     pub progress_bps: i64,
     pub estimated_months: Option<i64>,
     pub completed: bool,
+}
+
+#[cfg(test)]
+mod account_kind_tests {
+    use super::AccountKind;
+    #[test]
+    fn current_is_distinct_and_old_serialized_kinds_are_unchanged() {
+        for (value, text) in [(AccountKind::Checking, "Checking"), (AccountKind::Current, "Current"), (AccountKind::Savings, "Savings"), (AccountKind::Credit, "Credit"), (AccountKind::Cash, "Cash"), (AccountKind::Investment, "Investment")] {
+            let raw = format!("\"{}\"", text);
+            assert_eq!(serde_json::to_string(&value).unwrap(), raw);
+            assert_eq!(serde_json::from_str::<AccountKind>(&raw).unwrap(), value);
+        }
+        assert_ne!(AccountKind::Current, AccountKind::Checking);
+        assert!(serde_json::from_str::<AccountKind>("\"Unknown\"").is_err());
+    }
 }

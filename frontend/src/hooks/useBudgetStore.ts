@@ -1,3 +1,5 @@
+import { EXPECTED_RECURRING_TAG } from '@/lib/expected-recurring';
+import { isAccountKind } from '@/types/budget';
 import { categoryNameError } from '@/lib/category-name';
 import { readSavedLedgerPeriods, writeVaultPreferences, readAutoReloadContext } from '@/lib/preferences';
 import { isLedgerPeriod, todayLedgerPeriod, todayLedgerDay, shiftedLedgerMonth } from '@/lib/calendar';
@@ -7,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchServerHealth, postSync, type ServerHealth } from '@/lib/api';
 import { validateCsvImportCommit, type CsvImportDependencies } from '@/lib/csv';
 import { assertWorkspaceCurrencyChange } from '@/lib/summary-currency';
+import { planActivatedRule, validActivation, validCivilDate } from '@/lib/recurring-auto';
 import { computeMonthlySummary, materializeDueRuleLocally } from '@/lib/analytics';
 import {
   completeSync,
@@ -48,6 +51,8 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
   const snapshotRef = useRef<LedgerSnapshot>(snapshot);
   const durablePortfolioSnapshot = useRef<LedgerSnapshot | null>(null);
   const portfolioWriting = useRef(false);
+  const [recurringNotice, setRecurringNotice] = useState<string | null>(null);
+  const recurringRunning = useRef(false);
   const [writeIssue, setWriteIssue] = useState<string | null>(null);
   const hasUserMutatedRef = useRef(false);
   const syncRunningRef = useRef(false);
@@ -116,6 +121,7 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
 
   const flushSync = useCallback(async () => {
     if (PORTFOLIO_MODE) return;
+    if(snapshotRef.current.recurring_rules.some(r=>r.auto_post_from!==undefined||r.auto_anchor_day!==undefined)||snapshotRef.current.transactions.some(t=>t.tags.includes(EXPECTED_RECURRING_TAG))){setSyncStatus('offline');setWriteIssue('Local automatic schedules are not supported by server sync. Nothing was sent.');return;}
     if (!navigator.onLine) {
       setSyncStatus('offline');
       setServerHealth(null);
@@ -243,6 +249,7 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
       }
       setPendingCount(pending);
       if (PORTFOLIO_MODE) return;
+    if(snapshotRef.current.recurring_rules.some(r=>r.auto_post_from!==undefined||r.auto_anchor_day!==undefined)||snapshotRef.current.transactions.some(t=>t.tags.includes(EXPECTED_RECURRING_TAG))){setSyncStatus('offline');setWriteIssue('Local automatic schedules are not supported by server sync. Nothing was sent.');return;}
       if (navigator.onLine) {
         void flushSync();
       } else {
@@ -260,8 +267,20 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
 
   const upsertTransaction = useCallback(
     async (tx: Transaction, dependencies: TransactionDependencies = {}) => {
+      if(!PORTFOLIO_MODE && tx.tags.includes(EXPECTED_RECURRING_TAG))throw new Error('Expected scheduled entries require the local portfolio ledger.');
       const base = snapshotRef.current;
       const existing = base.transactions.find((item) => item.id === tx.id);
+      if(existing?.tags.includes(EXPECTED_RECURRING_TAG)){
+        if(!PORTFOLIO_MODE)throw new Error('Expected scheduled entries require the local portfolio ledger.');
+        // Keep the durable occurrence identity/denomination even if an editor
+        // omitted tags. The user may adjust amount or merchant and explicitly
+        // clear, but a different event must be separately logged/reviewed.
+        if(tx.occurred_on!==existing.occurred_on||tx.account_id!==existing.account_id||
+          tx.category_id!==existing.category_id||tx.kind!==existing.kind)
+          throw new Error('A scheduled occurrence date, account, category and kind are fixed. Delete or skip it and log the separate transaction instead.');
+        tx={...tx,tags:[...new Set([...tx.tags,EXPECTED_RECURRING_TAG,'recurring'])]};
+      }
+      if (dependencies.account && !isAccountKind(dependencies.account.kind)) throw new Error('Choose a supported account type.');
       const accounts = dependencies.account ? [...base.accounts, dependencies.account] : base.accounts;
       if (dependencies.category) {
         const created = dependencies.category;
@@ -306,6 +325,7 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
   const batchImportTransactions = useCallback(
     async (imported: Transaction[], dependencies: CsvImportDependencies) => {
       if (imported.length === 0) return;
+      if(!PORTFOLIO_MODE && imported.some(t=>t.tags.includes(EXPECTED_RECURRING_TAG)))throw new Error('Expected scheduled entries require the local portfolio ledger.');
       const base = snapshotRef.current;
       const nextSnapshot = validateCsvImportCommit(base, imported, dependencies);
       const mutations: SyncMutation[] = [
@@ -365,6 +385,7 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
 
   const upsertAccount = useCallback(
     async (account: Account) => {
+      if (!isAccountKind(account.kind)) throw new Error('Choose a supported account type.');
       const base = snapshotRef.current;
       const existing = base.accounts.find((a) => a.id === account.id);
       const hasHistory = base.transactions.some((tx) => !tx.deleted_at &&
@@ -424,8 +445,24 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
   );
 
   const upsertRecurringRule = useCallback(
-    async (rule: RecurringRule) => {
+    async (rule: RecurringRule, expected?: RecurringRule) => {
       const base = snapshotRef.current;
+      const old = base.recurring_rules.find(r=>r.id===rule.id);
+      if (expected && JSON.stringify(old)!==JSON.stringify(expected)) throw new Error('This schedule changed. Reopen it before saving.');
+      if (!rule.deleted_at && (rule.auto_post_from !== undefined || rule.auto_anchor_day !== undefined)) {
+        if (!PORTFOLIO_MODE || !validActivation(rule) || !validCivilDate(rule.next_run_on) || rule.next_run_on < rule.auto_post_from!)
+          throw new Error('Review the automatic schedule start date.');
+        if (old && (rule.next_run_on<old.next_run_on || (validActivation(old)&&rule.auto_post_from!==old.auto_post_from)))
+          throw new Error('A posted schedule cannot be rewound. Choose a date on or after its current next due date.');
+        if ((!old || !validActivation(old) || !old.auto_post || !old.active) && rule.active && rule.auto_post && rule.next_run_on<todayLedgerDay())
+          throw new Error('Choose today or a future next date before enabling automatic posting. Review overdue entries manually first.');
+        if ((!old || !validActivation(old)) && rule.auto_post_from!<todayLedgerDay())
+          throw new Error('Automatic posting starts today or later.');
+        if (old && validActivation(old) && rule.active && rule.auto_post && rule.next_run_on<todayLedgerDay() &&
+            (old.amount_cents!==rule.amount_cents || old.account_id!==rule.account_id || old.category_id!==rule.category_id ||
+             old.kind!==rule.kind || old.cadence!==rule.cadence || old.template_merchant!==rule.template_merchant))
+          throw new Error('Review due entries before changing their terms, or set a future next date to skip the old occurrences.');
+      }
       if (!rule.deleted_at) {
         if (rule.kind === 'Transfer') throw new Error('Recurring transfers are not supported.');
         if (!base.accounts.some((a) => a.id === rule.account_id && !a.deleted_at && !a.archived) ||
@@ -465,9 +502,19 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
         throw new Error('Update the recurring schedule to an active account and matching category first.');
       }
       const nowIso = new Date().toISOString();
-      const todayIso = nowIso.slice(0, 10);
-      const { updatedRule, generated } = materializeDueRuleLocally(target, todayIso, nowIso);
-      if (generated.length === 0) return 0;
+      const todayIso = todayLedgerDay();
+      let updatedRule: RecurringRule, generated: Transaction[];
+      if (validActivation(target)) {
+        if(!PORTFOLIO_MODE) throw new Error('Activated recurring schedules are available only in the local portfolio ledger.');
+        const plan = await planActivatedRule(base,target,todayIso,nowIso,false);
+        if (!plan.advanced) return 0;
+        updatedRule=plan.rule; generated=plan.generated;
+        if (snapshotRef.current!==base || portfolioWriting.current) throw new Error('The ledger changed while preparing entries. Try again.');
+      } else {
+        if(target.auto_post_from!==undefined||target.auto_anchor_day!==undefined)throw new Error('Review invalid activation metadata first.');
+        ({updatedRule,generated}=materializeDueRuleLocally(target,todayIso,nowIso));
+        if (!generated.length) return 0;
+      }
 
       const nextSnapshot: LedgerSnapshot = {
         ...base,
@@ -485,6 +532,44 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
     [commitMutations]
   );
 
+  useEffect(() => {
+    if (!PORTFOLIO_MODE || !hydrated || loadFailed || staleSnapshot) return;
+    let alive=true;
+    const hidden=()=>document.visibilityState==='hidden';
+    const scan=async()=>{
+      if(!alive||recurringRunning.current||portfolioWriting.current||hidden()||
+        document.querySelector('[role="dialog"],dialog[open]')) return;
+      const base=snapshotRef.current;
+      const today=todayLedgerDay(), now=new Date().toISOString();
+      let next=base, added=0,advanced=0,held=0;
+      recurringRunning.current=true;
+      try {
+        for (const rule of base.recurring_rules) {
+          if(!rule.active||rule.deleted_at||!rule.auto_post||rule.next_run_on>today)continue;
+          if(!validActivation(rule)){held++;continue;}
+          try {
+            const plan=await planActivatedRule(next,rule,today,now,true);
+            if(plan.advanced){
+              if(advanced+plan.advanced>60){held++;continue;}
+              next={...next,transactions:[...plan.generated,...next.transactions],recurring_rules:next.recurring_rules.map(r=>r.id===rule.id?plan.rule:r)};
+              added+=plan.generated.length;advanced+=plan.advanced;
+            }
+          }catch{held++;}
+        }
+        if(!alive||snapshotRef.current!==base||portfolioWriting.current||hidden()||document.querySelector('[role="dialog"],dialog[open]'))return;
+        if(advanced)await writePortfolio(next);
+        if(!alive)return;
+        if(advanced||held)setRecurringNotice([added?added+' scheduled pending ledger entr'+(added===1?'y':'ies')+' added.':advanced?'Scheduled occurrences already recorded; next dates advanced.':'',held?held+' schedule(s) need review in Goals & Bills.':''].filter(Boolean).join(' '));
+      }catch{if(alive)setRecurringNotice('Automatic posting was not saved. Review the ledger or retry when ready.');}
+      finally{recurringRunning.current=false;}
+    };
+    const check=()=>{void scan();};
+    const timer=window.setInterval(check,30000);
+    window.addEventListener('focus',check);window.addEventListener('pageshow',check);document.addEventListener('visibilitychange',check);
+    check();
+    return()=>{alive=false;window.clearInterval(timer);window.removeEventListener('focus',check);window.removeEventListener('pageshow',check);document.removeEventListener('visibilitychange',check);};
+  },[hydrated,loadFailed,staleSnapshot,snapshot,writePortfolio]);
+
   const updateSettings = useCallback(
     async (settings: BudgetSettings) => {
       const base = snapshotRef.current;
@@ -500,6 +585,7 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
   const restoreSnapshot = useCallback(
     async (imported: LedgerSnapshot) => {
       assertLedgerBackup(imported);
+      if(!PORTFOLIO_MODE && (imported.recurring_rules.some(r=>r.auto_post_from!==undefined||r.auto_anchor_day!==undefined)||imported.transactions.some(t=>t.tags.includes(EXPECTED_RECURRING_TAG))))throw new Error('This backup contains local automatic schedules. Restore it only in the local portfolio ledger.');
       hasUserMutatedRef.current = true;
       workspaceEpochRef.current += 1;
       syncRequestedRef.current = false;
@@ -561,6 +647,7 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
   return {
     snapshot,
     writeIssue,
+    recurringNotice,
     staleSnapshot,
     checkFreshExport,
     monthlySummary,

@@ -19,6 +19,8 @@ import { excludedSummaryCurrencies } from '@/lib/summary-currency';
 import { summaryHasOverflow } from '@/lib/analytics';
 import { formatCents } from '@/lib/money';
 import { presentBudgetOverview } from '@/lib/budget-display';
+import { SpendingOutlook } from './SpendingOutlook';
+import { isUnconfirmedExpected } from '@/lib/expected-recurring';
 import type { LedgerSnapshot, MonthlySummary, Transaction } from '@/types/budget';
 
 interface OverviewViewProps {
@@ -306,6 +308,8 @@ export function OverviewView({
         </Card>
       </div>
 
+      <SpendingOutlook snapshot={snapshot} />
+
       {/* Budget Adherence Tracker & Recent Ledger Activity */}
       <div className="vf-reserve-detail grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-6">
@@ -347,6 +351,7 @@ export function OverviewView({
                 const cat = categoryMap.get(tx.category_id);
                 const isExpense = tx.kind === 'Expense';
                 const isIncome = tx.kind === 'Income';
+                const expected = isUnconfirmedExpected(tx);
                 return (
                   <button
                     key={tx.id}
@@ -360,10 +365,11 @@ export function OverviewView({
                         {tx.occurred_on} · {cat?.name ?? tx.kind}
                       </p>
                     </div>
-                    <div className="vf-money-pair flex items-center gap-2">
+                    <div className="vf-money-pair flex flex-wrap items-center justify-end gap-2">
                       <Badge variant={isIncome ? 'default' : isExpense ? 'secondary' : 'info'}>
                         {tx.kind}
                       </Badge>
+                      {expected && <Badge variant="info">Expected</Badge>}
                       <span
                         className={`vf-money-wrap tabular-nums text-sm font-semibold ${
                           isIncome

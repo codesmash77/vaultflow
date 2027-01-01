@@ -40,6 +40,7 @@ import { computeAccountBalance } from '@/lib/analytics';
 import { AMOUNT_INPUT_HELP, centsToInputString, formatCents, parseMoneyToCents } from '@/lib/money';
 import type { SyncStatus } from '@/hooks/useBudgetStore';
 import type { Account, AccountKind, BudgetSettings, LedgerSnapshot } from '@/types/budget';
+import { ACCOUNT_KINDS, isAccountKind } from '@/types/budget';
 
 interface AccountsViewProps {
   snapshot: LedgerSnapshot;
@@ -124,6 +125,7 @@ export function AccountsView({
 
   const handleSaveAccount = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAccountKind(kind)) { setAccountError('Choose a supported account type.'); return; }
     const openingCents = parseMoneyToCents(openingInput);
     if (!name.trim() || openingCents === null) { setAccountError(`Enter a name and valid opening balance. ${AMOUNT_INPUT_HELP}`); return; }
     const now = new Date().toISOString();
@@ -227,7 +229,7 @@ export function AccountsView({
         <Card>
           <CardContent className="flex flex-col items-center justify-center gap-3 py-10 text-center">
             <p className="text-xs text-zinc-400">
-              No accounts added yet. Add your checking, savings, cash, or credit card accounts.
+              No accounts added yet. Add a checking, current, savings, credit, cash, or investment account.
             </p>
             <Button size="sm" variant="outline" onClick={openCreateAccount}>
               <Plus className="h-3.5 w-3.5" /> Create First Account
@@ -446,7 +448,7 @@ export function AccountsView({
           <DialogHeader>
             <DialogTitle>{editingAccount ? 'Edit Account' : 'Add Ledger Account'}</DialogTitle>
             <DialogDescription>
-              Create or update a checking, savings, card, or cash account
+              Create or update a checking, current, savings, credit, cash, or investment account.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSaveAccount} className="space-y-4">
@@ -463,17 +465,13 @@ export function AccountsView({
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1.5">
-                <Label>Account Type</Label>
-                <Select value={kind} onValueChange={(v) => setKind(v as AccountKind)}>
-                  <SelectTrigger>
+                <Label htmlFor="vf-account-kind">Account Type</Label>
+                <Select value={kind} onValueChange={(v) => { if (isAccountKind(v)) setKind(v); }}>
+                  <SelectTrigger id="vf-account-kind">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Checking">Checking</SelectItem>
-                    <SelectItem value="Savings">Savings</SelectItem>
-                    <SelectItem value="Credit">Credit</SelectItem>
-                    <SelectItem value="Cash">Cash</SelectItem>
-                    <SelectItem value="Investment">Investment</SelectItem>
+                    {ACCOUNT_KINDS.map(type => <SelectItem key={type} value={type}>{type}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>

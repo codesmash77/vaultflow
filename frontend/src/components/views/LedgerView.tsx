@@ -1,3 +1,4 @@
+import { isUnconfirmedExpected } from '@/lib/expected-recurring';
 import { ConfirmRecordAction, type RecordAction } from '@/components/ui/confirm-record-action';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { bindHorizontalWheel } from '@/lib/horizontal-wheel';
@@ -218,7 +219,7 @@ export function LedgerView({
         </div>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p role="status" className="text-xs text-zinc-400">{filtered.length ? `Showing ${shownPage * pageSize + 1}–${Math.min((shownPage + 1) * pageSize, filtered.length)} of ${filtered.length}` : '0 matching transactions'} · Export all CSV includes the full ledger.</p>
+          <p role="status" className="text-xs text-zinc-400">{filtered.length ? `Showing ${shownPage * pageSize + 1}–${Math.min((shownPage + 1) * pageSize, filtered.length)} of ${filtered.length}` : '0 matching transactions'} · Export all CSV includes the full ledger. Expected entries are unconfirmed and exported with Expected status.</p>
         </div>
 
         <div ref={tableRail} className="vf-ledger-rail overflow-x-auto rounded-xl border border-white/10" role="region" aria-label="Transaction table, horizontal scroll when needed">
@@ -264,7 +265,7 @@ export function LedgerView({
                       </td>
                       <td className="px-4 py-3">
                         <Badge variant={tx.status === 'Cleared' ? 'secondary' : 'warning'}>
-                          {tx.status}
+                          {isUnconfirmedExpected(tx)?'Expected':tx.status}
                         </Badge>
                       </td>
                       <td

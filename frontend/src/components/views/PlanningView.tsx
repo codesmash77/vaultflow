@@ -22,6 +22,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/controls';
+import { PORTFOLIO_MODE } from '@/lib/mode';
+import { todayLedgerDay } from '@/lib/calendar';
+import { validActivation, validCivilDate } from '@/lib/recurring-auto';
 import { computeGoalProjection, goalHasInvalidAmounts } from '@/lib/analytics';
 import { AMOUNT_INPUT_HELP, centsToInputString, formatCents, parseMoneyToCents } from '@/lib/money';
 import type {
@@ -36,7 +39,7 @@ interface PlanningViewProps {
   snapshot: LedgerSnapshot;
   onSaveGoal: (goal: SavingsGoal) => Promise<void>;
   onDeleteGoal: (goalId: string) => Promise<void>;
-  onSaveRule: (rule: RecurringRule) => Promise<void>;
+  onSaveRule: (rule: RecurringRule, expected?: RecurringRule) => Promise<void>;
   onDeleteRule: (ruleId: string) => Promise<void>;
   onMaterializeRule: (ruleId: string) => Promise<number>;
 }
@@ -76,7 +79,8 @@ export function PlanningView({
   const [ruleCadence, setRuleCadence] = useState<RecurrenceCadence>('Monthly');
   const [ruleAccountId, setRuleAccountId] = useState('');
   const [ruleCategoryId, setRuleCategoryId] = useState('');
-  const [ruleNextRun, setRuleNextRun] = useState(() => new Date().toISOString().slice(0, 10));
+  const [ruleNextRun, setRuleNextRun] = useState(todayLedgerDay);
+  const [ruleAuto, setRuleAuto] = useState(PORTFOLIO_MODE);
 
   const openCreateGoal = () => {
     setEditingGoal(null);
@@ -108,7 +112,8 @@ export function PlanningView({
     setRuleCadence('Monthly');
     setRuleAccountId(activeAccounts[0]?.id ?? '');
     setRuleCategoryId(activeCategories.find((c) => c.kind === 'Expense')?.id ?? '');
-    setRuleNextRun(new Date().toISOString().slice(0, 10));
+    setRuleNextRun(todayLedgerDay());
+    setRuleAuto(PORTFOLIO_MODE);
     setRuleDialogOpen(true);
   };
 
@@ -122,6 +127,7 @@ export function PlanningView({
     setRuleAccountId(rule.account_id);
     setRuleCategoryId(rule.category_id);
     setRuleNextRun(rule.next_run_on);
+    setRuleAuto(PORTFOLIO_MODE && rule.auto_post && validActivation(rule));
     setRuleDialogOpen(true);
   };
 
@@ -171,11 +177,21 @@ export function PlanningView({
     const amountCents = parseMoneyToCents(ruleAmount);
     const accountId = ruleAccountId || activeAccounts[0]?.id;
     const categoryId = activeCategories.find((c) => c.id === ruleCategoryId && c.kind === ruleKind)?.id;
-    if (!ruleMerchant.trim() || amountCents === null || amountCents <= 0 || !accountId || !categoryId || !ruleNextRun) {
+    if (!ruleMerchant.trim() || amountCents === null || amountCents <= 0 || !accountId || !categoryId || !validCivilDate(ruleNextRun)) {
       setPlanningError(`Enter a name, positive amount, next date, active account, and a matching category. ${AMOUNT_INPUT_HELP}`);
       return;
     }
     const now = new Date().toISOString();
+    const hadActivation=!!editingRule&&validActivation(editingRule);
+    const activating=ruleAuto&&!hadActivation;
+    if(activating && (ruleNextRun<todayLedgerDay() || (editingRule && ruleNextRun<editingRule.next_run_on))) {
+      setPlanningError('Review overdue entries manually or choose today or a future date at or after the existing next due date. Automatic posting never silently backfills an old schedule.');
+      return;
+    }
+    const metadata=hadActivation?{
+      auto_post_from:editingRule!.auto_post_from,
+      auto_anchor_day:editingRule!.next_run_on===ruleNextRun&&editingRule!.cadence===ruleCadence?editingRule!.auto_anchor_day:Number(ruleNextRun.slice(-2)),
+    }:activating?{auto_post_from:todayLedgerDay(),auto_anchor_day:Number(ruleNextRun.slice(-2))}:{};
     try {
     await onSaveRule({
       id: editingRule?.id ?? crypto.randomUUID(),
@@ -186,12 +202,13 @@ export function PlanningView({
       amount_cents: amountCents,
       cadence: ruleCadence,
       next_run_on: ruleNextRun,
-      auto_post: editingRule?.auto_post ?? true,
+      ...metadata,
+      auto_post: ruleAuto,
       active: editingRule?.active ?? true,
       created_at: editingRule?.created_at ?? now,
       updated_at: now,
       deleted_at: null,
-    });
+    },editingRule??undefined);
     setRuleDialogOpen(false);
     setPlanningError('');
     } catch (cause) {
@@ -310,7 +327,7 @@ export function PlanningView({
               Recurring Schedules
             </CardTitle>
             <CardDescription>
-              Idempotent bill & paycheck scheduler with month-end date clamping
+              Automatically log expected bills and paychecks when VaultFlow is open. No money is moved.
             </CardDescription>
           </div>
           <Button size="sm" variant="outline" onClick={openCreateRule}>
@@ -339,6 +356,7 @@ export function PlanningView({
                   <p className="mt-1 text-xs text-zinc-400 tabular-nums">
                     Next due: {rule.next_run_on} · {formatCents(rule.amount_cents, snapshot.accounts.find(a => a.id === rule.account_id)?.currency ?? currency)}
                   </p>
+                  <p className="mt-1 text-xs text-zinc-400">{!rule.active?'Paused':PORTFOLIO_MODE&&rule.auto_post&&validActivation(rule)?'Automatic pending entries':PORTFOLIO_MODE?'Manual posting — edit to enable automatic logging':'Manual posting'}</p>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -350,7 +368,7 @@ export function PlanningView({
                           ...rule,
                           active,
                           updated_at: new Date().toISOString(),
-                        })
+                        },rule).catch((cause:unknown)=>setPlanningError(cause instanceof Error?cause.message:'Could not change the schedule.'))
                       }
                     />
                     Active
@@ -485,7 +503,7 @@ export function PlanningView({
             <DialogTitle>
               {editingRule ? 'Edit Recurring Schedule' : 'Create Recurring Schedule'}
             </DialogTitle>
-            <DialogDescription>Automate recurring bills, subscriptions, or income</DialogDescription>
+            <DialogDescription>Schedule expected ledger entries; no bank payment or transfer is made.</DialogDescription>
           </DialogHeader>
           {activeAccounts.length === 0 || activeCategories.length === 0 ? (
             <div className="space-y-3 text-xs text-amber-300">
@@ -600,6 +618,10 @@ export function PlanningView({
                   </SelectContent>
                 </Select>
               </div>
+              {PORTFOLIO_MODE && <div className="space-y-1.5">
+                <label className="flex items-center gap-2 text-sm"><Switch aria-label="Automatically log pending entries" checked={ruleAuto} onCheckedChange={setRuleAuto}/> Automatically log pending entries</label>
+                <p className="text-xs text-zinc-400">Checks on open, focus and every 30 seconds while visible; catches up eligible dates while closed. No old overdue entries are posted on activation. Expected entries do not affect actual balances until cleared in the ledger. Confirm actual payments separately. For overdue or paused rules, edit the next date to skip forward.</p>
+              </div>}
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" onClick={() => setRuleDialogOpen(false)}>
                   Cancel

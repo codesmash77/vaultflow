@@ -1,3 +1,4 @@
+import { EXPECTED_RECURRING_TAG, isUnconfirmedExpected } from '@/lib/expected-recurring';
 import { AMOUNT_INPUT_HELP, parseMoneyToCents } from '@/lib/money';
 import type { Account, Category, LedgerSnapshot, Transaction, TransactionStatus } from '@/types/budget';
 
@@ -39,7 +40,7 @@ export function exportTransactionsCsv(snapshot: LedgerSnapshot): string {
         spreadsheetText(account?.name ?? 'Unknown account'),
         amount,
         spreadsheetText(account?.currency ?? 'UNKNOWN'),
-        tx.status,
+        isUnconfirmedExpected(tx)?'Expected':tx.status,
         spreadsheetText(tx.note),
       ].join(',')
     );
@@ -91,14 +92,14 @@ function resolveRows(text:string,resolve:RowResolver,nowIso:string,existingIds:S
       if(raw&&raw!=='expense'&&raw!=='income')throw new Error('Unknown transaction kind');
       const kind=raw==='income'||(!raw&&cents>0)?'Income':'Expense';
       if(kind==='Income'&&cents<0)throw new Error('Income cannot have a negative amount');
-      const statusRaw=key(c[8]??'');if(statusRaw&&statusRaw!=='cleared'&&statusRaw!=='pending')throw new Error('Unknown transaction status');
-      const status:TransactionStatus=statusRaw==='pending'?'Pending':'Cleared';
+      const statusRaw=key(c[8]??'');if(statusRaw&&statusRaw!=='cleared'&&statusRaw!=='pending'&&statusRaw!=='expected')throw new Error('Unknown transaction status');
+      const status:TransactionStatus=statusRaw==='pending'||statusRaw==='expected'?'Pending':'Cleared';
       const rawId=key(c[0]);if(rawId&&seen.has(rawId))throw new Error('Duplicate transaction ID: already in ledger or CSV');
       if(rawId)seen.add(rawId);
       const id=validId(c[0])?c[0]:crypto.randomUUID();
       const resolved=resolve(c,kind), rowCurrency=c[7]?.trim();
       if(resolved.currency&&rowCurrency&&key(rowCurrency)!==key(resolved.currency))throw new Error(`Currency ${rowCurrency} does not match destination account (${resolved.currency}). No conversion was made.`);
-      imported.push({id,account_id:resolved.accountId,category_id:resolved.categoryId,transfer_account_id:null,kind,amount_cents:Math.abs(cents),merchant:c[3]||'Imported Entry',note:c[9]??'',occurred_on:c[1],status,tags:['csv-import'],created_at:nowIso,updated_at:nowIso,deleted_at:null});
+      imported.push({id,account_id:resolved.accountId,category_id:resolved.categoryId,transfer_account_id:null,kind,amount_cents:Math.abs(cents),merchant:c[3]||'Imported Entry',note:c[9]??'',occurred_on:c[1],status,tags:statusRaw==='expected'?['csv-import','recurring',EXPECTED_RECURRING_TAG]:['csv-import'],created_at:nowIso,updated_at:nowIso,deleted_at:null});
     }catch(error){skippedRows.push({line,reason:error instanceof Error?error.message:'Invalid CSV record'});}
   }
   return {imported,skippedRows:skippedRows.sort((a,b)=>a.line-b.line)};

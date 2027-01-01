@@ -1,3 +1,4 @@
+import { isUnconfirmedExpected } from '@/lib/expected-recurring';
 import { readVaultPreferences, writeVaultPreferences, readAutoReloadContext, clearAutoReloadContext, type VaultView } from '@/lib/preferences';
 import { FloatingScrollTools, canLeaveView } from '@/components/dashboard/FloatingScrollTools';
 import { LedgerColophon } from '@/components/dashboard/LedgerColophon';
@@ -75,6 +76,7 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
   const {
     snapshot,
     writeIssue,
+    recurringNotice,
     staleSnapshot,
     checkFreshExport,
     hydrated,
@@ -203,6 +205,8 @@ export function App({ updateWaiting = false }: { updateWaiting?: boolean } = {})
         </header>
         {staleSnapshot && <div className="vf-stale-panel"><p role="alert">Another tab updated this ledger. Your current view and edits have not been replaced.</p><button type="button" onClick={() => { if (window.confirm("Reload this tab and discard any unsaved form changes? Saved ledger changes are kept.")) window.location.reload(); }}>Reload ledger</button></div>}
         {writeIssue && <p role="alert" className="vf-footer">{writeIssue}</p>}
+        {recurringNotice && <p role="status" className="text-xs text-zinc-400">{recurringNotice}</p>}
+        {snapshot.transactions.some(t=>!t.deleted_at&&isUnconfirmedExpected(t)) && <p className="text-xs text-zinc-400">Scheduled expected entries are excluded from actual balances and spending until explicitly cleared. Review them in the ledger.</p> }
         <div className="vf-command-row"><div className="vf-update-strip"><UpdateCenter triggerClass="vf-update-trigger" availableHint={updateWaiting} getReloadContext={()=>({view:activeTab,...(periodView?{period:{year:selectedYear,month:selectedMonth}}:{})})} beforeReload={verifyLedgerForUpdate} beforeAutoReload={async()=>{
           if(!canLeaveView()||document.querySelector('dialog[open],[role="menu"][data-state="open"],[role="listbox"][data-state="open"],[aria-haspopup][aria-expanded="true"]'))throw new Error('The update will finish after the current form is closed or saved.');
           await verifyLedgerForUpdate();

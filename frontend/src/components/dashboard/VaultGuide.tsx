@@ -19,7 +19,7 @@ const sections = [
   ['Overview', 'Use the month arrows or the month label to jump to a period. Check balances, cash flow and recent activity. Select a recent entry to edit it.'],
   ['Ledger', 'Log income, spending or a transfer between accounts. Search or filter entries and open a row to edit it. Use Import CSV to review and map a statement, or Export CSV for a spreadsheet.'],
   ['Budgets', 'Create spending categories and give them monthly limits, with rollover if you want it. Switch months to see how much you’ve used and what’s left.'],
-  ['Goals & Bills', 'Set a savings target and log contributions. Create recurring rent, bills or paychecks under New Rule. Use Post Due to add the entries for a rule.'],
+  ['Goals & Bills', 'Set a savings target and log contributions. Create recurring rent, bills or paychecks under New Rule. Enable automatic logging for pending expected entries while VaultFlow is open, or use Post Due manually. Expected entries are excluded from actual balances until explicitly cleared. No actual payment is made.'],
   ['Accounts & backups', 'Manage accounts, currency and the budget start day. Use JSON Backup for a full copy of your ledger. Restore JSON replaces the current ledger after confirmation. Keep a backup before resetting data or switching browsers.'],
   ['Make it yours', 'Open Appearance and sound for the theme, scenery motion and optional music. Use the footer’s Install app for phone instructions. The public ledger stays in this browser and works offline after loading.'],
 ] as const;
