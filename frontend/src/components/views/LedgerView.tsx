@@ -36,11 +36,15 @@ export function LedgerView({
 }: LedgerViewProps) {
   const [exportIssue, setExportIssue] = useState('');
   const [filters, setFilters] = useState<LedgerFilters>(defaultLedgerFilters);
+  const [draftFilters, setDraftFilters] = useState<LedgerFilters>(defaultLedgerFilters);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterToggle = useRef<HTMLButtonElement>(null);
   const [page, setPage] = useState(0);
   const updateFilter = <K extends keyof LedgerFilters>(key: K, value: LedgerFilters[K]) => {
-    setFilters(old => ({ ...old, [key]: value })); setPage(0);
+    setDraftFilters(old => ({ ...old, [key]: value }));
   };
-  const resetFilters = () => { setFilters(defaultLedgerFilters); setPage(0); };
+  const closeFilters = () => { setFiltersOpen(false); filterToggle.current?.focus(); };
+  const resetFilters = () => { setFilters(defaultLedgerFilters); setDraftFilters(defaultLedgerFilters); setPage(0); closeFilters(); };
   const [remove, setRemove] = useState<RecordAction | null>(null);
   const tableRail = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -72,7 +76,17 @@ export function LedgerView({
   const shownPage = Math.min(page, pageCount - 1);
   useEffect(() => { setPage(old => Math.min(old, pageCount - 1)); }, [pageCount]);
   const visible = filtered.slice(shownPage * pageSize, (shownPage + 1) * pageSize);
-  const invalidRange = Boolean(filters.from && filters.to && filters.from > filters.to);
+  const invalidRange = Boolean(draftFilters.from && draftFilters.to && draftFilters.from > draftFilters.to);
+  const activeFilters = [
+    filters.search.trim() ? 'Search: ' + filters.search.trim() : '',
+    filters.kind !== 'ALL' ? filters.kind : '',
+    filters.category !== 'ALL' ? 'Category: ' + (categoryMap.get(filters.category) ?? 'Unavailable') : '',
+    filters.account !== 'ALL' ? 'Account: ' + (accountMap.get(filters.account) ?? 'Unavailable') : '',
+    filters.status !== 'ALL' ? filters.status : '',
+    filters.from ? 'From: ' + filters.from : '', filters.to ? 'To: ' + filters.to : '',
+    filters.sort !== 'newest' ? 'Oldest first' : ''
+  ].filter(Boolean);
+  const applyFilters = () => { if (!invalidRange) { setFilters({...draftFilters}); setPage(0); closeFilters(); } };
 
   const handleExportCsv = async () => {
     try { if (onCheckExport && !await onCheckExport(snapshot)) throw new Error('Could not verify the ledger. No file was exported.'); }
@@ -110,11 +124,20 @@ export function LedgerView({
       </CardHeader>
 
       <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button ref={filterToggle} size="sm" variant="outline" className="min-h-[44px]" aria-expanded={filtersOpen} aria-controls="vf-ledger-filters" onClick={() => {
+            if (filtersOpen) { setDraftFilters({...filters}); closeFilters(); } else { setDraftFilters({...filters}); setFiltersOpen(true); }
+          }}>{filtersOpen ? 'Hide filters' : 'Filters'}{activeFilters.length > 0 ? ' (' + activeFilters.length + ')' : ''}</Button>
+          {(filtersOpen || activeFilters.length > 0) && <Button size="sm" variant="outline" className="min-h-[44px]" onClick={resetFilters}>Reset filters</Button>}
+        </div>
+        <p className="text-xs text-zinc-400 break-all" aria-label="Active filters">{activeFilters.length ? activeFilters.join(' · ') : 'No filters applied'}</p>
+        <div id="vf-ledger-filters" hidden={!filtersOpen}>
+        {filtersOpen && <div className="space-y-3 pb-2">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-500" />
             <Input
-              value={filters.search}
+              value={draftFilters.search}
               onChange={(e) => updateFilter('search', e.target.value)}
               aria-label="Search transactions"
               placeholder="Search merchant, category, account, note, or tag..."
@@ -124,10 +147,10 @@ export function LedgerView({
 
           <div className="flex flex-wrap items-center gap-2">
             <Tabs
-              value={filters.kind}
+              value={draftFilters.kind}
               onValueChange={(v) => updateFilter('kind', v as LedgerFilters['kind'])}
             >
-              <TabsList>
+              <TabsList className="h-auto flex-wrap">
                 <TabsTrigger value="ALL">All</TabsTrigger>
                 <TabsTrigger value="Expense">Expense</TabsTrigger>
                 <TabsTrigger value="Income">Income</TabsTrigger>
@@ -135,7 +158,7 @@ export function LedgerView({
               </TabsList>
             </Tabs>
 
-            <Select value={filters.category} onValueChange={v => updateFilter('category', v)}>
+            <Select value={draftFilters.category} onValueChange={v => updateFilter('category', v)}>
               <SelectTrigger aria-label="Category filter" className="w-full sm:w-[170px]">
                 <SelectValue placeholder="All categories" />
               </SelectTrigger>
@@ -156,7 +179,7 @@ export function LedgerView({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <div className="min-w-0 space-y-1">
             <label id="vf-ledger-account-label" className="text-xs text-zinc-400">Account</label>
-            <Select value={filters.account} onValueChange={v => updateFilter('account', v)}>
+            <Select value={draftFilters.account} onValueChange={v => updateFilter('account', v)}>
               <SelectTrigger aria-labelledby="vf-ledger-account-label"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">All accounts</SelectItem>
@@ -166,31 +189,36 @@ export function LedgerView({
           </div>
           <div className="min-w-0 space-y-1">
             <label id="vf-ledger-status-label" className="text-xs text-zinc-400">Status</label>
-            <Select value={filters.status} onValueChange={v => updateFilter('status', v as LedgerFilters['status'])}>
+            <Select value={draftFilters.status} onValueChange={v => updateFilter('status', v as LedgerFilters['status'])}>
               <SelectTrigger aria-labelledby="vf-ledger-status-label"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="ALL">All statuses</SelectItem><SelectItem value="Cleared">Cleared</SelectItem><SelectItem value="Pending">Pending</SelectItem></SelectContent>
             </Select>
           </div>
           <div className="min-w-0 space-y-1">
             <label htmlFor="vf-ledger-from" className="text-xs text-zinc-400">From date</label>
-            <Input id="vf-ledger-from" type="date" value={filters.from} onChange={e => updateFilter('from', e.target.value)} aria-invalid={invalidRange}/>
+            <Input id="vf-ledger-from" type="date" value={draftFilters.from} onChange={e => updateFilter('from', e.target.value)} aria-invalid={invalidRange}/>
           </div>
           <div className="min-w-0 space-y-1">
             <label htmlFor="vf-ledger-to" className="text-xs text-zinc-400">To date</label>
-            <Input id="vf-ledger-to" type="date" value={filters.to} onChange={e => updateFilter('to', e.target.value)} aria-invalid={invalidRange}/>
+            <Input id="vf-ledger-to" type="date" value={draftFilters.to} onChange={e => updateFilter('to', e.target.value)} aria-invalid={invalidRange}/>
           </div>
           <div className="min-w-0 space-y-1">
             <label id="vf-ledger-sort-label" className="text-xs text-zinc-400">Date order</label>
-            <Select value={filters.sort} onValueChange={v => updateFilter('sort', v as LedgerFilters['sort'])}>
+            <Select value={draftFilters.sort} onValueChange={v => updateFilter('sort', v as LedgerFilters['sort'])}>
               <SelectTrigger aria-labelledby="vf-ledger-sort-label"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="newest">Newest first</SelectItem><SelectItem value="oldest">Oldest first</SelectItem></SelectContent>
             </Select>
           </div>
         </div>
         {invalidRange && <p role="alert" className="text-sm text-rose-400">From date must be on or before To date.</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button size="sm" variant="ghost" className="min-h-[44px]" onClick={() => { setDraftFilters({...filters}); closeFilters(); }}>Cancel filters</Button>
+          <Button size="sm" className="min-h-[44px]" onClick={applyFilters} disabled={invalidRange}>Apply filters</Button>
+        </div>
+        </div>}
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p role="status" className="text-xs text-zinc-400">{filtered.length ? `Showing ${shownPage * pageSize + 1}–${Math.min((shownPage + 1) * pageSize, filtered.length)} of ${filtered.length}` : '0 matching transactions'} · Export all CSV includes the full ledger.</p>
-          <Button size="sm" variant="outline" onClick={resetFilters}>Reset filters</Button>
         </div>
 
         <div ref={tableRail} className="vf-ledger-rail overflow-x-auto rounded-xl border border-white/10" role="region" aria-label="Transaction table, horizontal scroll when needed">

@@ -6,14 +6,25 @@ const fixture=()=>createTestSnapshot(new Date(Date.UTC(2026,1,10)));
 describe('ledger filters and page controls', () => {
  it('filters inclusive dates, warns for reversed range, resets', () => {
    render(<LedgerView snapshot={fixture()} onEdit={vi.fn()} onDelete={vi.fn()} onOpenCsvImport={vi.fn()} />);
+   expect(screen.queryByLabelText('From date')).not.toBeInTheDocument();
+   fireEvent.click(screen.getByRole('button',{name:'Filters'}));
    fireEvent.change(screen.getByLabelText('From date'),{target:{value:'2026-02-04'}});
    fireEvent.change(screen.getByLabelText('To date'),{target:{value:'2026-02-06'}});
+   expect(screen.getByText('Payroll')).toBeVisible(); // Draft filters do not change shown rows.
+   fireEvent.click(screen.getByRole('button',{name:'Apply filters'}));
+   expect(screen.queryByLabelText('From date')).not.toBeInTheDocument();
+   expect(screen.getByRole('button',{name:'Filters (2)'})).toHaveAttribute('aria-expanded','false');
+   expect(screen.getByText('From: 2026-02-04 · To: 2026-02-06')).toBeVisible();
    expect(screen.getByText('Bistro')).toBeVisible();
    expect(screen.getByText('Whole Foods')).toBeVisible();
    expect(screen.queryByText('Payroll')).not.toBeInTheDocument();
    expect(screen.getByRole('status')).toHaveTextContent('Showing 1–2 of 2');
+   fireEvent.click(screen.getByRole('button',{name:'Filters (2)'}));
+   expect(screen.getByLabelText('From date')).toHaveValue('2026-02-04');
    fireEvent.change(screen.getByLabelText('From date'),{target:{value:'2026-03-01'}});
    expect(screen.getByRole('alert')).toHaveTextContent('From date must be on or before To date.');
+   expect(screen.getByRole('button',{name:'Apply filters'})).toBeDisabled();
+   expect(screen.getByText('Bistro')).toBeVisible();
    fireEvent.click(screen.getByRole('button',{name:'Reset filters'}));
    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
    expect(screen.getByText('Payroll')).toBeVisible();
@@ -30,11 +41,33 @@ describe('ledger filters and page controls', () => {
    expect(screen.getByText('Fixture 50')).toBeVisible();
    fireEvent.click(screen.getByRole('button',{name:'Edit Fixture 50'}));
    expect(edit).toHaveBeenCalledWith(s.transactions[50]);
+   fireEvent.click(screen.getByRole('button',{name:'Filters'}));
    fireEvent.change(screen.getByLabelText('Search transactions'),{target:{value:'Fixture 123'}});
+   expect(screen.getByText('Fixture 50')).toBeVisible();
+   fireEvent.click(screen.getByRole('button',{name:'Apply filters'}));
    expect(screen.getByText('Fixture 123')).toBeVisible();
    expect(screen.getByRole('status')).toHaveTextContent('Showing 1–1 of 1');
    expect(screen.queryByRole('button',{name:'Next'})).not.toBeInTheDocument();
    expect(s.transactions).toHaveLength(124);
+ });
+ it('cancel or hide discards only the unapplied draft; the active summary and table remain intact', () => {
+   const s=fixture(),before=JSON.stringify(s);
+   render(<LedgerView snapshot={s} onEdit={vi.fn()} onDelete={vi.fn()} onOpenCsvImport={vi.fn()} />);
+   fireEvent.click(screen.getByRole('button',{name:'Filters'}));
+   fireEvent.change(screen.getByLabelText('Search transactions'),{target:{value:'Bistro'}});
+   fireEvent.click(screen.getByRole('button',{name:'Apply filters'}));
+   expect(screen.getByText('Search: Bistro')).toBeVisible();
+   expect(screen.queryByText('Payroll')).not.toBeInTheDocument();
+   fireEvent.click(screen.getByRole('button',{name:'Filters (1)'}));
+   fireEvent.change(screen.getByLabelText('Search transactions'),{target:{value:'Payroll'}});
+   fireEvent.click(screen.getByRole('button',{name:'Cancel filters'}));
+   expect(screen.getByText('Bistro')).toBeVisible();
+   expect(screen.queryByText('Payroll')).not.toBeInTheDocument();
+   fireEvent.click(screen.getByRole('button',{name:'Filters (1)'}));
+   expect(screen.getByLabelText('Search transactions')).toHaveValue('Bistro');
+   fireEvent.click(screen.getByRole('button',{name:'Hide filters (1)'}));
+   expect(screen.queryByLabelText('Search transactions')).not.toBeInTheDocument();
+   expect(JSON.stringify(s)).toBe(before);
  });
  it('does not resurrect an out-of-range page after the snapshot shrinks then grows', () => {
    const s=fixture(), seed=s.transactions[2];

@@ -47,14 +47,41 @@ it('gives light inputs a clearly visible non-text boundary', () => {
   for (const bg of ['#f3f8f4', '#deebe2']) expect(contrast(fg, bg)).toBeGreaterThanOrEqual(3);
 });
 
-it('matches footer and update surfaces with explicit mint text contrast', () => {
-  const file = 'components/dashboard/LedgerColophon.css';
-  for (const text of ['--vf-end-title', '--vf-end-copy', '--vf-end-accent']) {
-    const fg = value(file, "html[data-vf-theme='light'] .vf-colophon", text);
-    for (const surface of ['--vf-end-bg', '--vf-end-deep', '--vf-end-wash']) {
-      expect(contrast(fg, value(file, "html[data-vf-theme='light'] .vf-colophon", surface))).toBeGreaterThanOrEqual(4.5);
+it('matches footer to the exact active card palette and checks both tones against worst-case backdrop blends', () => {
+  const footer = 'components/dashboard/LedgerColophon.css';
+  const shared = 'highland-reserve.css';
+  const match = '.vf-shell .vf-footer.vf-ledger-footer';
+  const props = {
+    background:'--vf-reserve-panel', color:'--vf-reserve-ink',
+    'box-shadow':'--vf-reserve-shadow',
+  };
+  for (const [property, token] of Object.entries(props)) {
+    expect(value(footer, match, property, true)).toBe('var(' + token + ')');
+  }
+  expect(value(footer, match, 'border', true)).toBe('1px solid var(--vf-reserve-border)');
+  const blend = (rgba: string, backdrop: number) => {
+    const m = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(rgba);
+    if (!m) throw new Error('Expected card RGBA: ' + rgba);
+    const alpha = Number(m[4]);
+    return '#' + m.slice(1,4).map(c => Math.round(Number(c)*alpha+backdrop*(1-alpha)).toString(16).padStart(2,'0')).join('');
+  };
+  for (const theme of ['html','html[data-vf-theme=light]']) {
+    const panel = value(shared, theme, '--vf-reserve-panel', true);
+    for (const backdrop of [0,255]) {
+      for (const token of ['--vf-reserve-ink','--vf-reserve-muted','--vf-reserve-accent']) {
+        expect(contrast(value(shared, theme, token, true), blend(panel, backdrop)), theme + ' ' + token).toBeGreaterThanOrEqual(4.5);
+      }
     }
   }
+  const action = '.vf-shell .vf-ledger-footer nav :is(a,button)';
+  expect(value(footer, action, 'min-inline-size', true)).toBe('44px');
+  expect(value(footer, action, 'min-block-size', true)).toBe('44px');
+  expect(value(footer, action + ':focus-visible', 'outline', true)).toBe('2px solid var(--vf-reserve-accent)');
+  expect(value(footer, '.vf-shell .vf-ledger-footer nav', 'flex-wrap', true)).toBe('wrap');
+  expect(value(footer, match, 'margin-block-end', true)).toBe('3.5rem');
+  const reserveRules = parse(footer).nodes.filter(node => node.type === 'rule' && node.selector === match);
+  expect(reserveRules).toHaveLength(1);
+  expect(reserveRules[0].toString()).toContain('margin-block-end:3.5rem');
   expect(contrast('#263c31', value('components/dashboard/UpdateCenter.css', '.safe-update-dialog button', 'background'))).toBeGreaterThanOrEqual(4.5);
 });
 
