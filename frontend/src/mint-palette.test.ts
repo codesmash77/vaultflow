@@ -50,15 +50,16 @@ it('gives light inputs a clearly visible non-text boundary', () => {
 it('matches footer to the exact active card palette and checks both tones against worst-case backdrop blends', () => {
   const footer = 'components/dashboard/LedgerColophon.css';
   const shared = 'highland-reserve.css';
-  const match = '.vf-shell .vf-footer.vf-ledger-footer';
+  const match = '.vf-colophon';
   const props = {
-    background:'--vf-reserve-panel', color:'--vf-reserve-ink',
+    background:'--vf-reserve-panel', color:'--vf-end-title',
     'box-shadow':'--vf-reserve-shadow',
   };
   for (const [property, token] of Object.entries(props)) {
     expect(value(footer, match, property, true)).toBe('var(' + token + ')');
   }
-  expect(value(footer, match, 'border', true)).toBe('1px solid var(--vf-reserve-border)');
+  expect(value(footer, match, 'border', true)).toBe('1px solid var(--vf-end-edge)');
+  for(const [alias,token] of Object.entries({'--vf-end-edge':'--vf-reserve-border','--vf-end-inset':'--vf-reserve-border','--vf-end-title':'--vf-reserve-ink','--vf-end-copy':'--vf-reserve-muted','--vf-end-accent':'--vf-reserve-accent','--vf-end-hover':'--vf-reserve-control'}))expect(value(footer,match,alias,true)).toBe('var('+token+')');
   const blend = (rgba: string, backdrop: number) => {
     const m = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(rgba);
     if (!m) throw new Error('Expected card RGBA: ' + rgba);
@@ -73,15 +74,19 @@ it('matches footer to the exact active card palette and checks both tones agains
       }
     }
   }
-  const action = '.vf-shell .vf-ledger-footer nav :is(a,button)';
+  const action = '.vf-colophon-imprint :is(a,button)';
   expect(value(footer, action, 'min-inline-size', true)).toBe('44px');
   expect(value(footer, action, 'min-block-size', true)).toBe('44px');
-  expect(value(footer, action + ':focus-visible', 'outline', true)).toBe('2px solid var(--vf-reserve-accent)');
-  expect(value(footer, '.vf-shell .vf-ledger-footer nav', 'flex-wrap', true)).toBe('wrap');
+  expect(value(footer, action + ':focus-visible', 'outline', true)).toBe('2px solid var(--vf-end-accent)');
+  expect(value(footer, '.vf-colophon-imprint nav', 'flex-wrap', true)).toBe('wrap');
   expect(value(footer, match, 'margin-block-end', true)).toBe('3.5rem');
   const reserveRules = parse(footer).nodes.filter(node => node.type === 'rule' && node.selector === match);
   expect(reserveRules).toHaveLength(1);
   expect(reserveRules[0].toString()).toContain('margin-block-end:3.5rem');
+  expect(value(footer,'.vf-colophon-story','grid-template-columns',true)).toBe('minmax(0,1fr)');
+  expect(value(footer,'.vf-colophon-halo','animation',true)).toBe('vf-colophon-breathe 8s ease-in-out infinite alternate');
+  const storyRules: string[] = []; parse(footer).walkRules('.vf-colophon-story', rule => {storyRules.push(rule.toString())});
+  expect(storyRules.some(rule=>rule.includes('minmax(0,1.28fr) minmax(0,1fr)'))).toBe(true);
   expect(contrast('#263c31', value('components/dashboard/UpdateCenter.css', '.safe-update-dialog button', 'background'))).toBeGreaterThanOrEqual(4.5);
 });
 

@@ -10,9 +10,15 @@ it('links the footer to public privacy, terms, and creator pages', () => {
   expect(screen.getByRole('link', { name: 'Terms & Conditions' })).toHaveAttribute('href', '/terms.html');
   expect(screen.getByRole('link', { name: 'codesmash77 on GitHub' })).toHaveAttribute('href', 'https://github.com/codesmash77');
   const footer = screen.getByRole('contentinfo', { name: 'VaultFlow information' });
-  expect(footer).toHaveClass('vf-footer', 'vf-ledger-footer');
-  expect(within(footer).getByText('© codesmash77')).toBeInTheDocument();
-  expect(within(footer).queryByText(/colophon|keep what you grow|2026/i)).not.toBeInTheDocument();
+  expect(footer).toHaveClass('vf-colophon');
+  expect(footer.querySelector('.vf-colophon-story .vf-colophon-copy')).toBeInTheDocument();
+  expect(footer.querySelector('svg.vf-colophon-ornament')).toHaveAttribute('viewBox','0 0 416 196');
+  expect(footer.querySelector('svg.vf-colophon-ornament')).toHaveAttribute('aria-hidden','true');
+  expect(footer.querySelector('.vf-colophon-halo')).toBeInTheDocument();
+  expect(footer.querySelector('.vf-colophon-imprint nav')).toBeInTheDocument();
+  expect(within(footer).getByText('© 2026 codesmash77')).toBeInTheDocument();
+  expect(within(footer).queryByText(/colophon/i)).not.toBeInTheDocument();
+  expect(within(footer).getByRole('heading',{name:'Keep what you grow'})).toBeInTheDocument();
   expect(within(footer).getByRole('button', { name: 'Help' })).toHaveAttribute('aria-haspopup', 'dialog');
   expect(within(footer).getByRole('button', { name: 'Install app' })).toBeInTheDocument();
 });
@@ -23,7 +29,7 @@ it('keeps the local backup disclosure and the existing Help callback/ref without
   const { rerender } = render(<LedgerColophon localOnly={true} onHelp={onHelp} helpRef={helpRef} />);
   const footer = screen.getByRole('contentinfo', { name: 'VaultFlow information' });
   expect(within(footer).getByText('Your ledger stays in this browser. Export a backup to keep a copy.')).toBeInTheDocument();
-  expect(within(footer).queryByRole('heading')).not.toBeInTheDocument();
+  expect(within(footer).getByRole('heading',{name:'Keep what you grow'})).toBeInTheDocument();
   const help = within(footer).getByRole('button', { name: 'Help' });
   expect(helpRef.current).toBe(help);
   fireEvent.click(help);

@@ -1,48 +1,66 @@
-/* Footer follows the active Highland Reserve card palette in both tones.
-   Maintain native wrapping and touch targets beside the existing dock reserve. */
-.vf-shell .vf-footer.vf-ledger-footer {
+/* Original illuminated endpage, with the current Highland Reserve palette. */
+.vf-colophon{
+  --vf-end-edge:var(--vf-reserve-border);--vf-end-inset:var(--vf-reserve-border);--vf-end-title:var(--vf-reserve-ink);
+  --vf-end-copy:var(--vf-reserve-muted);--vf-end-accent:var(--vf-reserve-accent);--vf-end-hover:var(--vf-reserve-control);
+  position:relative;isolation:isolate;min-width:0;margin-top:clamp(1.75rem,4vw,3.4rem);
+  border:1px solid var(--vf-end-edge);border-radius:1.12rem;
   background:var(--vf-reserve-panel);
-  border:1px solid var(--vf-reserve-border);
-  border-radius:1rem;
-  color:var(--vf-reserve-ink);
-  box-shadow:var(--vf-reserve-shadow);
+  color:var(--vf-end-title);box-shadow:var(--vf-reserve-shadow);
   backdrop-filter:blur(9px) saturate(1.08);
-  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
-  width:100%;max-width:100%;min-width:0;box-sizing:border-box;
-  margin-top:clamp(1.4rem,3vw,2.1rem);
-  /* Reserve a full 44px shortcut target plus its 12px gap in every viewport.
-     The fixed Back/Top row can partially cover a link at tablet/desktop too. */
+  /* Preserve the verified shortcut clearance in all viewports. */
   margin-block-end:3.5rem;
-  padding:clamp(.65rem,2vw,1rem);
-  gap:.4rem 1.2rem;
 }
-.vf-ledger-footer-copy { min-width:0;max-width:100%;flex:1 1 17rem;overflow-wrap:anywhere; }
-.vf-shell .vf-ledger-footer-copy p {
-  margin:0;color:var(--vf-reserve-muted);font-size:.76rem;line-height:1.45;opacity:1;
+.vf-colophon::before{
+  content:"";position:absolute;z-index:-1;pointer-events:none;inset:5px;
+  border:1px solid var(--vf-end-inset);border-radius:.82rem;
 }
-.vf-shell .vf-ledger-footer-copy .vf-ledger-footer-brand {
-  color:var(--vf-reserve-ink);font-size:.83rem;font-weight:600;
+.vf-colophon-story{
+  min-width:0;position:relative;display:grid;align-items:center;
+  grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);
+  padding:clamp(.9rem,3vw,1.45rem) clamp(1rem,3.5vw,2.4rem);
+  gap:clamp(.5rem,3vw,2rem);
 }
-.vf-ledger-footer-brand span { font-weight:400; }
-.vf-shell .vf-ledger-footer-copy p+p { margin-top:.22rem; }
-.vf-shell .vf-ledger-footer nav {
-  min-width:0;max-width:100%;display:flex;flex-wrap:wrap;align-items:center;
-  gap:0 .25rem;
+.vf-colophon-copy{min-width:0;position:relative;z-index:1}
+.vf-colophon-eyebrow{
+  display:flex;align-items:center;gap:.55em;margin:0;
+  color:var(--vf-end-accent);text-transform:uppercase;letter-spacing:.18em;
+  font:650 clamp(.57rem,1.2vw,.69rem)/1.5 ui-monospace,monospace;
 }
-.vf-shell .vf-ledger-footer nav :is(a,button) {
-  display:inline-flex;align-items:center;justify-content:center;
-  min-inline-size:44px;min-block-size:44px;max-width:100%;
-  padding:0 .4rem;border-radius:.35rem;color:var(--vf-reserve-muted);
-  font-size:.78rem;line-height:1.2;text-decoration:none;text-underline-offset:.22em;
+.vf-colophon-eyebrow span{letter-spacing:0;font-weight:400}
+.vf-colophon h2{
+  margin:.36rem 0 .55rem;color:var(--vf-end-title);font:500 clamp(1.65rem,4vw,3.12rem)/1.05 Georgia,serif;
+  letter-spacing:-.041em;text-wrap:balance;
 }
-.vf-shell .vf-ledger-footer nav :is(a,button):hover {
-  color:var(--vf-reserve-accent);text-decoration:underline;
+.vf-colophon h2>span{color:var(--vf-end-accent)}
+.vf-colophon-note{max-width:34ch;margin:0;color:var(--vf-end-copy);font-size:clamp(.78rem,1.6vw,.91rem);line-height:1.55}
+.vf-colophon-ornament{
+  display:block;max-width:100%;width:100%;height:auto;max-height:clamp(6.8rem,15vw,10.2rem);
+  color:var(--vf-end-accent);justify-self:center;pointer-events:none;
 }
-.vf-shell .vf-ledger-footer nav :is(a,button):focus-visible {
-  color:var(--vf-reserve-ink);outline:2px solid var(--vf-reserve-accent);outline-offset:1px;
+.vf-colophon-halo{opacity:.72;animation:vf-colophon-breathe 8s ease-in-out infinite alternate}
+@keyframes vf-colophon-breathe{from{opacity:.42}to{opacity:.94}}
+.vf-colophon-imprint{
+  min-width:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:.05rem 1rem;position:relative;
+  border-top:1px solid var(--vf-end-inset);
+  padding:.25rem clamp(1rem,3.5vw,2.4rem) .45rem;
 }
+.vf-colophon-imprint p{margin:0;font-size:.73rem;color:var(--vf-end-copy)}
+.vf-colophon-imprint nav{display:flex;align-items:center;flex-wrap:wrap;gap:0 .35rem}
+.vf-colophon-imprint :is(a,button){
+  color:var(--vf-end-copy);min-height:44px;min-inline-size:44px;min-block-size:44px;padding:0 .35rem;
+  display:inline-flex;align-items:center;justify-content:center;border-radius:.35rem;text-underline-offset:.22em;
+  font-size:.78rem;line-height:1.2;
+}
+.vf-colophon-imprint :is(a,button):hover{color:var(--vf-end-title);background:var(--vf-end-hover);text-decoration:underline}
+.vf-colophon-imprint :is(a,button):focus-visible{outline:2px solid var(--vf-end-accent);outline-offset:1px}
+.vf-shell[data-still='true'] .vf-colophon-halo{animation:none}
+@media(prefers-reduced-motion:reduce){.vf-shell:not([data-motion="play"]) .vf-colophon-halo{animation:none}}
 @media(max-width:560px){
-  .vf-shell .vf-footer.vf-ledger-footer { gap:.35rem; }
-  .vf-ledger-footer-copy { flex-basis:100%; }
-  .vf-shell .vf-ledger-footer nav { width:100%; }
+  .vf-colophon-story{grid-template-columns:minmax(0,1fr);padding-top:1rem;padding-bottom:.3rem;gap:.25rem}
+  .vf-colophon-note{max-width:37ch}
+  .vf-colophon-ornament{width:min(100%,18rem);max-height:5.15rem;margin-block:-.15rem .05rem}
+  .vf-colophon-imprint{padding-top:.45rem;padding-bottom:.25rem}
+  .vf-colophon-imprint nav{gap:0 .15rem;margin-inline:-.32rem 0}
+  .vf-colophon-imprint :is(a,button){font-size:.74rem;padding-inline:.32rem}
 }
