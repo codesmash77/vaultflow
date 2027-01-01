@@ -15,7 +15,7 @@ describe('VaultFlow PWA App', () => {
   it('starts completely empty without boilerplate data and supports all 5 views + inline creation', async () => {
     render(<App />);
 
-    expect(screen.getByText('VaultFlow')).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'VaultFlow home: overview'})).toHaveTextContent('VaultFlow');
     expect(await findText('Welcome to your clean VaultFlow ledger')).toBeInTheDocument();
     expect(screen.getByText('No transactions logged yet.')).toBeInTheDocument();
 
@@ -38,7 +38,11 @@ describe('VaultFlow PWA App', () => {
     fireEvent.click(ledgerTab);
     expect(await findText('Transaction Ledger')).toBeInTheDocument();
     expect(await findText('Corner Market')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Search transactions')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
     fireEvent.change(screen.getByLabelText('Search transactions'), { target: { value: 'does not match' } });
+    expect(screen.getByText('Corner Market')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
     expect(screen.queryByText('Corner Market')).not.toBeInTheDocument();
     expect(screen.getByText('No transactions match your filters.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));

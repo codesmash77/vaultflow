@@ -1,3 +1,4 @@
+import { categoryNameError } from '@/lib/category-name';
 import { readSavedLedgerPeriods, writeVaultPreferences, readAutoReloadContext } from '@/lib/preferences';
 import { isLedgerPeriod, todayLedgerPeriod, todayLedgerDay, shiftedLedgerMonth } from '@/lib/calendar';
 import { assertLedgerBackup } from '@/lib/backup';
@@ -262,6 +263,14 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
       const base = snapshotRef.current;
       const existing = base.transactions.find((item) => item.id === tx.id);
       const accounts = dependencies.account ? [...base.accounts, dependencies.account] : base.accounts;
+      if (dependencies.category) {
+        const created = dependencies.category;
+        if (base.categories.some(c => c.id === created.id) || created.deleted_at || tx.kind === 'Transfer' || created.id !== tx.category_id || created.kind !== tx.kind) {
+          throw new Error('The new category no longer matches this transaction.');
+        }
+        const issue = categoryNameError(created.name, created.kind, base.categories);
+        if (issue) throw new Error(issue);
+      }
       const categories = dependencies.category ? [...base.categories, dependencies.category] : base.categories;
       const source = accounts.find((item) => item.id === tx.account_id && !item.deleted_at);
       const destination = accounts.find((item) => item.id === tx.transfer_account_id && !item.deleted_at);
@@ -322,7 +331,12 @@ export function useBudgetStore(periodView: "overview" | "budgets" = "overview") 
   const upsertCategory = useCallback(
     async (category: Category) => {
       const base = snapshotRef.current;
-      const exists = base.categories.some((c) => c.id === category.id);
+      const previous = base.categories.find(c => c.id === category.id);
+      const exists = Boolean(previous);
+      if (!category.deleted_at && (!previous || previous.deleted_at || previous.name !== category.name || previous.kind !== category.kind)) {
+        const issue = categoryNameError(category.name, category.kind, base.categories, category.id);
+        if (issue) throw new Error(issue);
+      }
       const nextCategories = exists
         ? base.categories.map((c) => (c.id === category.id ? category : c))
         : [...base.categories, category];

@@ -1,6 +1,6 @@
 import { todayLedgerDay } from '@/lib/calendar';
 import { ConfirmRecordAction, type RecordAction } from '@/components/ui/confirm-record-action';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/select';
 import { Switch, Tabs, TabsList, TabsTrigger } from '@/components/ui/controls';
 import { AMOUNT_INPUT_HELP, centsToInputString, parseMoneyToCents } from '@/lib/money';
+import { categoryNameError } from '@/lib/category-name';
 import type { Account, Category, Transaction, TransactionDependencies, TransactionKind } from '@/types/budget';
 
 interface TransactionDialogProps {
@@ -59,13 +60,17 @@ export function TransactionDialog({
   const [transferAccountId, setTransferAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [createCategory, setCreateCategory] = useState(false);
   const [occurredOn, setOccurredOn] = useState(todayLedgerDay);
   const [note, setNote] = useState('');
   const [cleared, setCleared] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const saving = useRef(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setCreateCategory(false);
     if (editing) {
       setKind(editing.kind);
       setMerchant(editing.merchant);
@@ -102,8 +107,11 @@ export function TransactionDialog({
     kind === 'Income' ? c.kind === 'Income' : c.kind === 'Expense'
   );
 
+  const needsNewCategory = createCategory || filteredCategories.length === 0;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.current) return;
     const cents = parseMoneyToCents(amountInput);
     if (cents === null || cents <= 0) {
       setError(`Enter a valid positive amount. ${AMOUNT_INPUT_HELP}`);
@@ -139,10 +147,11 @@ export function TransactionDialog({
     let resolvedCategoryId = filteredCategories.some((c) => c.id === categoryId)
       ? categoryId
       : '';
-    if (kind !== 'Transfer' && !resolvedCategoryId) {
+    if (kind !== 'Transfer' && needsNewCategory) {
       const catName = newCategoryName.trim();
-      if (!catName) {
-        setError('Select a category or enter a name for your first one.');
+      const nameIssue = categoryNameError(catName, kind, activeCategories);
+      if (nameIssue) {
+        setError(nameIssue);
         return;
       }
       dependencies.category = {
@@ -152,6 +161,9 @@ export function TransactionDialog({
         rollover_enabled: false, created_at: nowIso, updated_at: nowIso, deleted_at: null,
       };
       resolvedCategoryId = dependencies.category.id;
+    } else if (kind !== 'Transfer' && !resolvedCategoryId) {
+      setError('Select an active category or create a new one.');
+      return;
     }
 
     const nextTx: Transaction = {
@@ -171,12 +183,13 @@ export function TransactionDialog({
       deleted_at: null,
     };
 
+    saving.current = true; setBusy(true);
     try {
       await onSave(nextTx, dependencies);
       onOpenChange(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save the transaction.');
-    }
+    } finally { saving.current = false; setBusy(false); }
   };
 
   return (
@@ -196,6 +209,9 @@ export function TransactionDialog({
             onValueChange={(v) => {
               const nextKind = v as TransactionKind;
               setKind(nextKind);
+              setCreateCategory(false);
+              setNewCategoryName('');
+              setError(null);
               const matching = activeCategories.find((c) =>
                 nextKind === 'Income' ? c.kind === 'Income' : c.kind === 'Expense'
               );
@@ -294,10 +310,10 @@ export function TransactionDialog({
               </div>
             ) : (
               <div className="space-y-1.5">
-                <Label>Category</Label>
-                {filteredCategories.length > 0 ? (
+                <Label htmlFor={needsNewCategory ? 'tx-new-category' : 'tx-category'}>Category</Label>
+                {!needsNewCategory ? (
                   <Select value={categoryId} onValueChange={setCategoryId}>
-                    <SelectTrigger>
+                    <SelectTrigger id="tx-category" aria-label="Category">
                       <SelectValue placeholder="Category" />
                     </SelectTrigger>
                     <SelectContent>
@@ -310,6 +326,8 @@ export function TransactionDialog({
                   </Select>
                 ) : (
                   <Input
+                    id="tx-new-category"
+                    aria-label="New category name"
                     placeholder={
                       kind === 'Income'
                         ? 'New category (e.g. Salary)'
@@ -320,6 +338,14 @@ export function TransactionDialog({
                     required
                   />
                 )}
+                {filteredCategories.length > 0 && (
+                  <Button type="button" variant="ghost" size="sm" className="min-h-[44px] w-full whitespace-normal" onClick={() => {
+                    setCreateCategory(!createCategory); setNewCategoryName(''); setError(null);
+                  }}>
+                    {needsNewCategory ? 'Choose existing category' : '+ New category'}
+                  </Button>
+                )}
+                {needsNewCategory && <p className="text-[11px] text-zinc-400">Saved with this transaction.</p>}
               </div>
             )}
           </div>
@@ -342,7 +368,7 @@ export function TransactionDialog({
             <Switch aria-label="Cleared transaction" checked={cleared} onCheckedChange={setCleared} />
           </div>
 
-          {error && <p className="text-xs text-rose-400">{error}</p>}
+          {error && <p role="alert" className="text-xs text-rose-400">{error}</p>}
 
           <div className="flex items-center justify-between gap-2 pt-2">
             <div>
@@ -364,7 +390,7 @@ export function TransactionDialog({
               <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit">{editing ? 'Save Changes' : 'Add Transaction'}</Button>
+              <Button type="submit" disabled={busy}>{editing ? 'Save Changes' : 'Add Transaction'}</Button>
             </div>
           </div>
         </form>

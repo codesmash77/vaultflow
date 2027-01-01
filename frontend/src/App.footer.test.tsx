@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { createRef } from 'react';
+import { LedgerColophon } from '@/components/dashboard/LedgerColophon';
 import App from '@/App';
 
 it('links the footer to public privacy, terms, and creator pages', () => {
@@ -7,7 +9,28 @@ it('links the footer to public privacy, terms, and creator pages', () => {
   expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy.html');
   expect(screen.getByRole('link', { name: 'Terms & Conditions' })).toHaveAttribute('href', '/terms.html');
   expect(screen.getByRole('link', { name: 'codesmash77 on GitHub' })).toHaveAttribute('href', 'https://github.com/codesmash77');
-  expect(screen.getByText('© 2026 codesmash77')).toBeInTheDocument();
+  const footer = screen.getByRole('contentinfo', { name: 'VaultFlow information' });
+  expect(footer).toHaveClass('vf-footer', 'vf-ledger-footer');
+  expect(within(footer).getByText('© codesmash77')).toBeInTheDocument();
+  expect(within(footer).queryByText(/colophon|keep what you grow|2026/i)).not.toBeInTheDocument();
+  expect(within(footer).getByRole('button', { name: 'Help' })).toHaveAttribute('aria-haspopup', 'dialog');
+  expect(within(footer).getByRole('button', { name: 'Install app' })).toBeInTheDocument();
+});
+
+it('keeps the local backup disclosure and the existing Help callback/ref without a second dashboard', () => {
+  const helpRef = createRef<HTMLButtonElement>();
+  const onHelp = vi.fn();
+  const { rerender } = render(<LedgerColophon localOnly={true} onHelp={onHelp} helpRef={helpRef} />);
+  const footer = screen.getByRole('contentinfo', { name: 'VaultFlow information' });
+  expect(within(footer).getByText('Your ledger stays in this browser. Export a backup to keep a copy.')).toBeInTheDocument();
+  expect(within(footer).queryByRole('heading')).not.toBeInTheDocument();
+  const help = within(footer).getByRole('button', { name: 'Help' });
+  expect(helpRef.current).toBe(help);
+  fireEvent.click(help);
+  expect(onHelp).toHaveBeenCalledTimes(1);
+  rerender(<LedgerColophon localOnly={false} onHelp={onHelp} helpRef={helpRef} />);
+  expect(within(footer).queryByText(/ledger stays in this browser/)).not.toBeInTheDocument();
+  expect(within(footer).getByRole('button', { name: 'Help' })).toBe(help);
 });
 
 it('keeps the current ledger tab and URL on legal overlay open, Escape, and Back', async () => {

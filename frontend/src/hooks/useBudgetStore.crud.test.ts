@@ -84,3 +84,39 @@ it('rejects invalid recurring legacy amounts before generation, advancement or p
     first.unmount();
   } finally { online.mockRestore(); }
 },90000);
+
+it('persists additional custom categories atomically with transaction and preserves all existing records', async () => {
+  const fixture=createTestSnapshot();
+  await saveSnapshotAndQueue(fixture,[],true);
+  const online=vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
+  try {
+    const first=renderHook(()=>useBudgetStore());
+    await waitFor(()=>expect(first.result.current.hydrated).toBe(true),{timeout:10000});
+    const base=fixture.categories[0],tx=fixture.transactions.find(t=>t.kind==='Expense')!;
+    const make=(i:number)=>({...base,id:crypto.randomUUID(),name:'Synthetic Category '+i});
+    const additions=Array.from({length:32},(_,i)=>make(i));
+    await act(async()=>{
+      for(const c of additions) await first.result.current.upsertCategory(c);
+      const c=make(32),t={...tx,id:crypto.randomUUID(),category_id:c.id};
+      await first.result.current.upsertTransaction(t,{category:c});
+      additions.push(c);
+    });
+    const persisted=await loadLocalSnapshot();
+    expect(persisted?.categories).toHaveLength(fixture.categories.length+33);
+    expect(persisted?.transactions).toHaveLength(fixture.transactions.length+1);
+    for(const prior of fixture.categories)expect(persisted?.categories.find(c=>c.id===prior.id)).toEqual(prior);
+    for(const prior of fixture.transactions)expect(persisted?.transactions.find(t=>t.id===prior.id)).toEqual(prior);
+    const queued=(await loadOutbox()).map(m=>m.mutation);
+    expect(queued.some(m=>m.entity==='UpsertCategory'&&m.payload.id===additions[32].id)).toBe(true);
+    expect(queued.some(m=>m.entity==='UpsertTransaction'&&m.payload.category_id===additions[32].id)).toBe(true);
+    const duplicate={...make(33),name:'  SYNTHETIC CATEGORY 32  '};
+    const txDuplicate={...tx,id:crypto.randomUUID(),category_id:duplicate.id};
+    await expect(first.result.current.upsertTransaction(txDuplicate,{category:duplicate})).rejects.toThrow('already exists');
+    await expect(first.result.current.upsertCategory({...additions[0],name:additions[1].name})).rejects.toThrow('already exists');
+    await expect(first.result.current.upsertCategory({...make(34),name:' '})).rejects.toThrow('Enter a category name');
+    expect(await loadLocalSnapshot()).toEqual(persisted);
+    first.unmount();
+    const second=renderHook(()=>useBudgetStore());await waitFor(()=>expect(second.result.current.hydrated).toBe(true),{timeout:10000});
+    expect(second.result.current.snapshot).toEqual(persisted);second.unmount();
+  } finally { online.mockRestore(); }
+},90000);
