@@ -1,4 +1,8 @@
-export type AccountKind = 'Checking' | 'Savings' | 'Credit' | 'Cash' | 'Investment';
+export const ACCOUNT_KINDS = ['Checking', 'Current', 'Savings', 'Credit', 'Cash', 'Investment'] as const;
+export type AccountKind = typeof ACCOUNT_KINDS[number];
+export function isAccountKind(value: unknown): value is AccountKind {
+  return typeof value === 'string' && ACCOUNT_KINDS.some(kind => kind === value);
+}
 
 export interface Account {
   id: string;
@@ -64,6 +68,9 @@ export interface RecurringRule {
   cadence: RecurrenceCadence;
   next_run_on: string;
   auto_post: boolean;
+  /** Explicit local activation; absent on legacy rules (manual only). */
+  auto_post_from?: string;
+  auto_anchor_day?: number;
   active: boolean;
   created_at: string;
   updated_at: string;

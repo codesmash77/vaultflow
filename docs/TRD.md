@@ -22,7 +22,7 @@ All entities use client-generated UUIDv4 identifiers, UTC RFC 3339 timestamps (`
 
 | Entity | Key Fields | Constraints / Notes |
 | --- | --- | --- |
-| **Account** | `id`, `name`, `kind` (`Checking \| Savings \| Credit \| Cash \| Investment`), `currency` (ISO 4217), `opening_balance_cents: i64`, `archived: bool` | Balance = `opening_balance_cents + sum(posted non-deleted transactions)` |
+| **Account** | `id`, `name`, `kind` (`Checking \| Current \| Savings \| Credit \| Cash \| Investment`), `currency` (ISO 4217), `opening_balance_cents: i64`, `archived: bool` | Balance = `opening_balance_cents + sum(posted non-deleted transactions)` |
 | **Category** | `id`, `name`, `icon`, `color`, `kind` (`Expense \| Income`), `monthly_limit_cents: Option<i64>`, `rollover_enabled: bool` | `monthly_limit_cents >= 0` when set |
 | **Transaction** | `id`, `account_id`, `category_id`, `transfer_account_id: Option<Uuid>`, `kind` (`Expense \| Income \| Transfer`), `amount_cents: i64`, `merchant`, `note`, `occurred_on` (`YYYY-MM-DD`), `status` (`Cleared \| Pending`), `tags: Vec<String>` | `amount_cents > 0` (sign derived from `kind` when computing cashflow) |
 | **RecurringRule** | `id`, `template_merchant`, `account_id`, `category_id`, `kind`, `amount_cents`, `cadence` (`Daily \| Weekly \| Biweekly \| Monthly \| Yearly`), `next_run_on`, `auto_post: bool`, `active: bool` | Materializes due occurrences idempotently |
@@ -79,3 +79,5 @@ All endpoints return `application/json`. Errors follow a consistent `{ "error": 
 | **Security & Safety** | `#![forbid(unsafe_code)]` in Rust crates; strict CORS configuration; input validation on amounts, dates, and ISO currencies; no `eval` or unsafe inline scripts. |
 | **PWA Installability** | Valid `manifest.webmanifest`, 192x192 & 512x512 maskable icons, `display: standalone`, offline Workbox caching strategy. |
 | **Accessibility** | Keyboard-navigable dialogs/tabs via Radix/shadcn, WCAG AA contrast, `prefers-reduced-motion` support. |
+
+Current is a distinct explicitly selected account type. Checking remains the creation default; no existing account is automatically renamed or reclassified. Transaction CSV remains transaction-only and does not encode account type; use exact JSON backup for account metadata. Older JSON restore validators and backend enum readers reject Current; deploy compatible backend before using the new type in synced mode.

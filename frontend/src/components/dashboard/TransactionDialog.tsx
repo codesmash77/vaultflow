@@ -1,3 +1,4 @@
+import { isUnconfirmedExpected } from '@/lib/expected-recurring';
 import { todayLedgerDay } from '@/lib/calendar';
 import { ConfirmRecordAction, type RecordAction } from '@/components/ui/confirm-record-action';
 import React, { useEffect, useRef, useState } from 'react';
@@ -20,7 +21,8 @@ import {
 import { Switch, Tabs, TabsList, TabsTrigger } from '@/components/ui/controls';
 import { AMOUNT_INPUT_HELP, centsToInputString, parseMoneyToCents } from '@/lib/money';
 import { categoryNameError } from '@/lib/category-name';
-import type { Account, Category, Transaction, TransactionDependencies, TransactionKind } from '@/types/budget';
+import type { Account, AccountKind, Category, Transaction, TransactionDependencies, TransactionKind } from '@/types/budget';
+import { ACCOUNT_KINDS, isAccountKind } from '@/types/budget';
 
 interface TransactionDialogProps {
   open: boolean;
@@ -57,6 +59,7 @@ export function TransactionDialog({
   const [amountInput, setAmountInput] = useState('');
   const [accountId, setAccountId] = useState('');
   const [newAccountName, setNewAccountName] = useState('');
+  const [newAccountKind, setNewAccountKind] = useState<AccountKind>('Checking');
   const [transferAccountId, setTransferAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -71,6 +74,7 @@ export function TransactionDialog({
   useEffect(() => {
     if (!open) return;
     setCreateCategory(false);
+    setNewAccountKind('Checking');
     if (editing) {
       setKind(editing.kind);
       setMerchant(editing.merchant);
@@ -132,8 +136,9 @@ export function TransactionDialog({
         setError(kind === 'Transfer' ? 'Add two accounts before creating a transfer.' : 'Enter a name for your first account.');
         return;
       }
+      if (!isAccountKind(newAccountKind)) { setError('Choose a supported account type.'); return; }
       dependencies.account = {
-        id: crypto.randomUUID(), name: accName, kind: 'Checking', currency,
+        id: crypto.randomUUID(), name: accName, kind: newAccountKind, currency,
         opening_balance_cents: 0, archived: false, created_at: nowIso, updated_at: nowIso, deleted_at: null,
       };
       resolvedAccountId = dependencies.account.id;
@@ -277,12 +282,21 @@ export function TransactionDialog({
                   </SelectContent>
                 </Select>
               ) : (
-                <Input
-                  placeholder="New account (e.g. Checking)"
-                  value={newAccountName}
-                  onChange={(e) => setNewAccountName(e.target.value)}
-                  required
-                />
+                <>
+                  <Input
+                    placeholder="New account (e.g. Checking)"
+                    value={newAccountName}
+                    onChange={(e) => setNewAccountName(e.target.value)}
+                    required
+                  />
+                  <Label htmlFor="tx-new-account-kind">Account Type</Label>
+                  <Select value={newAccountKind} onValueChange={v => { if (isAccountKind(v)) setNewAccountKind(v); }}>
+                    <SelectTrigger id="tx-new-account-kind"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {ACCOUNT_KINDS.map(type => <SelectItem key={type} value={type}>{type}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </>
               )}
             </div>
 
@@ -351,6 +365,7 @@ export function TransactionDialog({
           </div>
 
           <div className="space-y-1.5">
+            {editing && isUnconfirmedExpected(editing) && <p className="text-xs text-amber-300">Expected scheduled entry. It is excluded from actual balances until you explicitly mark it Cleared and save. Its date, account, category and kind are fixed; delete or skip it and log a different event separately.</p>}
             <Label htmlFor="tx-note">Note (optional)</Label>
             <Input
               id="tx-note"

@@ -13,6 +13,7 @@ import type {
   Transaction,
 } from '@/types/budget';
 
+import { isUnconfirmedExpected } from '@/lib/expected-recurring';
 import { fiscalLedgerRange, shiftedLedgerMonth } from '@/lib/calendar';
 
 // NaN is an internal unavailable marker only, never a persisted amount.
@@ -21,7 +22,7 @@ function computeAccountBalanceExact(account: Account, transactions: Transaction[
   if (!Number.isSafeInteger(account.opening_balance_cents)) return null;
   let balance = BigInt(account.opening_balance_cents);
   for (const tx of transactions) {
-    if (tx.deleted_at || (tx.account_id !== account.id && tx.transfer_account_id !== account.id)) continue;
+    if (tx.deleted_at || isUnconfirmedExpected(tx) || (tx.account_id !== account.id && tx.transfer_account_id !== account.id)) continue;
     if (!Number.isSafeInteger(tx.amount_cents) || tx.amount_cents <= 0) return null;
     const amount = BigInt(tx.amount_cents);
     if (tx.kind === 'Income' && tx.account_id === account.id) balance += amount;
@@ -80,7 +81,7 @@ export function computeMonthlySummary(
   // denomination for both current balances and historical transaction amounts.
   const summaryAccountIds = new Set(snapshot.accounts.filter(a => a.currency.toUpperCase() === snapshot.settings.default_currency.toUpperCase()).map(a => a.id));
   for (const tx of snapshot.transactions) {
-    if (tx.deleted_at || !summaryAccountIds.has(tx.account_id)) continue;
+    if (tx.deleted_at || isUnconfirmedExpected(tx) || !summaryAccountIds.has(tx.account_id)) continue;
     const date = tx.occurred_on;
     if (!dates.has(date) && !previousDates.has(date)) continue;
     if (!Number.isSafeInteger(tx.amount_cents) || tx.amount_cents <= 0) { invalidAmount=true; continue; }

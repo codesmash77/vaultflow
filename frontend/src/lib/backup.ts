@@ -1,4 +1,6 @@
 import type { LedgerSnapshot } from '@/types/budget';
+import { isAccountKind } from '@/types/budget';
+import { MIN_LEDGER_YEAR, MAX_LEDGER_YEAR } from '@/lib/calendar';
 
 export const MAX_BACKUP_INPUT_BYTES = 20 * 1024 * 1024;
 
@@ -30,7 +32,7 @@ export function assertLedgerBackup(value: unknown): asserts value is LedgerSnaps
       !integer(value.settings.month_start_day) || value.settings.month_start_day < 1 ||
       value.settings.month_start_day > 28 || !timestamp(value.settings.updated_at) ||
       !records(value.accounts, (e) => named(e.name) && currency(e.currency) && integer(e.opening_balance_cents) &&
-        oneOf(e.kind, ['Checking', 'Savings', 'Credit', 'Cash', 'Investment']) && flag(e.archived)) ||
+        isAccountKind(e.kind) && flag(e.archived)) ||
       !records(value.categories, (e) => named(e.name) && text(e.icon) && text(e.color) &&
         oneOf(e.kind, ['Income', 'Expense']) && (e.monthly_limit_cents === null || nonnegative(e.monthly_limit_cents)) && flag(e.rollover_enabled)) ||
       !records(value.transactions, (e) => named(e.account_id) && named(e.category_id) &&
@@ -40,7 +42,10 @@ export function assertLedgerBackup(value: unknown): asserts value is LedgerSnaps
         oneOf(e.status, ['Cleared', 'Pending']) && Array.isArray(e.tags) && e.tags.every(text)) ||
       !records(value.recurring_rules, (e) => named(e.template_merchant) && named(e.account_id) && named(e.category_id) &&
         kind(e.kind) && positive(e.amount_cents) && oneOf(e.cadence, ['Daily', 'Weekly', 'Biweekly', 'Monthly', 'Yearly']) &&
-        date(e.next_run_on) && flag(e.auto_post) && flag(e.active)) ||
+        date(e.next_run_on) && flag(e.auto_post) && flag(e.active) &&
+        ((e.auto_post_from === undefined && e.auto_anchor_day === undefined) ||
+          (date(e.auto_post_from) && Number(String(e.auto_post_from).slice(0,4))>=MIN_LEDGER_YEAR && Number(String(e.auto_post_from).slice(0,4))<=MAX_LEDGER_YEAR && Number(String(e.next_run_on).slice(0,4))>=MIN_LEDGER_YEAR && Number(String(e.next_run_on).slice(0,4))<=MAX_LEDGER_YEAR && integer(e.auto_anchor_day) && e.auto_anchor_day >= 1 && e.auto_anchor_day <= 31 &&
+            String(e.next_run_on)>=String(e.auto_post_from)))) ||
       !records(value.goals, (e) => named(e.name) && positive(e.target_cents) && nonnegative(e.saved_cents) &&
         nonnegative(e.monthly_contribution_cents) && (e.target_date === null || date(e.target_date)) && text(e.color))) {
     throw new Error('This file is not a valid VaultFlow JSON backup. Your current ledger was not changed.');
